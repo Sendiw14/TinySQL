@@ -1,6 +1,6 @@
 # ADR-07 Versioned lossless JSON and OpenAPI
 
-Status: PROPOSED — `docs/api/openapi.yaml` and 32 fixtures in `docs/api/fixtures/` drafted; all validate (`scripts/check-api-fixtures.py`). Freeze needs owner + frontend review. Studio live integration blocked until then.
+Status: APPROVED by the repository owner 2026-12-29 — `docs/api/openapi.yaml` and 32 fixtures in `docs/api/fixtures/` drafted; all validate (`scripts/check-api-fixtures.py`). Freeze needs owner + frontend review. Studio live integration blocked until then.
 Author: Sendiw14 · Reviewer: owner + frontend reviewer for Studio flows (pending) · Date: 2026-11-22
 Audit refs: AUD-11, AUD-16
 
@@ -76,7 +76,7 @@ All 64-bit counts (affected rows, COUNT result, elapsed microseconds) are decima
 | 507 | `NoSpace` |
 
 ### Contract process
-OpenAPI 3.1 file is the single source; TypeScript types generated from it (tool chosen at M7a; if generation is unreliable, hand-written types plus conformance tests against the fixtures). Contract version string `api-v1-alpha-1` until frozen.
+OpenAPI 3.1 file is the single source; TypeScript types generated from it (tool chosen at M7a; if generation is unreliable, hand-written types plus conformance tests against the fixtures). The contract version is the version of the program, `0.3.0`.
 
 ## Alternatives considered
 - Tagged values `{"type":"INTEGER","value":"1"}` per cell: larger responses, redundant with column metadata.

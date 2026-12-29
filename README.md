@@ -2,161 +2,231 @@
 
 # TINYSQL
 
-**A relational database, written from scratch in Rust, that shows its work.**
+**A small SQL database that shows its work.**
 
-Custom SQL parser · 4 KB slotted pages · B+ tree indexes · redo write-ahead log · local SQL Studio
+Written from scratch in Rust: its own parser, planner, B+ trees, page format and crash recovery.
+Every `SELECT` can show the plan that really runs.
 
 [![CI](https://github.com/Sendiw14/TinySQL/actions/workflows/ci.yml/badge.svg)](https://github.com/Sendiw14/TinySQL/actions/workflows/ci.yml)
-![Milestone](https://img.shields.io/badge/milestone-M0%20design%20freeze-blue)
-![Status](https://img.shields.io/badge/status-pre--release-orange)
-![Rust](https://img.shields.io/badge/rust-1.100.0-informational)
-![License](https://img.shields.io/badge/license-MIT-green)
+![Rust](https://img.shields.io/badge/rust-1.100.0-B7410E)
+![TypeScript](https://img.shields.io/badge/TypeScript-7-3178C6)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
+[Quick start](#quick-start) · [Features](#features) · [SQL](#sql) · [CLI](#cli) · [Studio](#studio) · [How it works](#how-it-works) · [Docs](#documentation)
+
+<img src="apps/site/public/preview.png" alt="TINYSQL website: a SELECT statement cut into tokens, with the byte position of each token and the steps from text to row" width="900">
 
 </div>
-
-> [!WARNING]
-> **Pre-release. The engine does not run SQL yet.** The project is in milestone **M0**: every format, protocol and API is being specified and test-fixtured *before* any engine code is written. Not crash-safe. Not for real data.
 
 ---
 
 ## Why TINYSQL
 
-Most people use databases without ever seeing inside one. TINYSQL is small enough to read end to end and honest enough to trust as a learning tool:
+Most databases are too big to read. The same questions stay open: _What happens to my SQL text? Why is one query fast and another slow? What is really in the file? What is left after a crash?_
 
-- **Every byte is specified.** Page layouts, B+ tree nodes and WAL frames are defined at byte level, with golden binary files that the code must reproduce exactly.
-- **Every claim needs evidence.** A feature is only marked `PASS` when a reproducible test proves it. The status table below is generated from that rule, not from optimism.
-- **Failure is designed, not discovered.** 39 crash and error points are mapped *before* the write-ahead log exists, each with the exact outcome a user should see.
-- **No borrowed engine.** Parsing, planning, storage, indexing and transactions are all original code. No SQLite, no ORM.
+TINYSQL is small enough to answer them from its own source:
 
-## The anatomy of a query
+- **Nothing hidden underneath.** No SQLite and no database library. Parser, planner, indexes, pages and log are all in [one crate](crates/tinysql-engine).
+- **Plans you can trust.** `EXPLAIN` prints the plan that the executor uses, not a guess.
+- **A file format you can check.** Every byte is specified. Separate Python programs write [golden files](crates/tinysql-engine/tests/fixtures/format/), and the engine must produce the same bytes.
+- **Crash recovery that is tested.** Tests break every write and sync of a workload, crash, reopen, and accept only the results that the [failure table](docs/wal-failpoint-matrix.csv) allows.
+- **Honest errors.** If a commit might or might not be saved, TINYSQL says so and stops writing.
+
+## Quick start
+
+```bash
+git clone https://github.com/Sendiw14/TinySQL.git && cd TinySQL
+cargo run --release -p tinysql-cli -- shell --create demo.tinydb < examples/demo.sql
+```
+
+Requires [**Rust**](https://rustup.rs); the right version installs itself. Runs on **macOS** (APFS) and **Linux** (ext4). Nothing is uploaded.
+
+This runs [`examples/demo.sql`](examples/demo.sql) and keeps the data in `demo.tinydb`. Open the file again and type your own statements:
+
+```text
+$ cargo run --release -p tinysql-cli -- shell demo.tinydb
+
+tinysql> SELECT name, gpa FROM students WHERE active = TRUE ORDER BY gpa DESC;
+name  |  gpa
+------+-----
+Amara | 3.85
+Bjorn |  3.1
+(2 rows)
+
+tinysql> EXPLAIN SELECT name FROM students WHERE year = 2026 AND active = TRUE;
+INDEX LOOKUP students.year = 2026
+FILTER active = TRUE
+PROJECT name
+```
+
+## Features
+
+<table>
+<tr>
+<td width="50%">
+
+**Exact results**
+Studio is a workbench in your browser. It shows each column with its type, keeps `NULL` apart from empty text, and never rounds a large `INTEGER`. Server time and round trip are measured separately.
+
+</td>
+<td width="50%">
+
+<img src="apps/site/public/studio-result.png" alt="Studio with a SELECT statement and its three rows, with the type under each column name">
+
+</td>
+</tr>
+<tr>
+<td>
+
+<img src="apps/site/public/studio-plan.png" alt="Studio showing the plan of a query in three steps: find rows through the index, keep rows that match, return the name">
+
+</td>
+<td>
+
+**Query plans in plain words**
+Primary key, second index or full scan: see how a query finds its rows, step by step, without running it.
+
+</td>
+</tr>
+<tr>
+<td>
+
+**Local by design**
+The server listens on `127.0.0.1` only and makes a new token at every start. Studio keeps the token in memory. Your data never leaves your computer.
+
+</td>
+<td>
+
+<img src="apps/site/public/studio-connect.png" alt="Studio connection page with fields for the port and the token">
+
+</td>
+</tr>
+</table>
+
+Studio and the website work with the keyboard. Both are tested with axe, and the website has no sideways scrolling from 320 px up.
+
+## SQL
+
+| Included | Left out on purpose |
+| --- | --- |
+| `INTEGER`, `REAL`, `TEXT`, `BOOLEAN`, and `NULL` with three-valued logic | `JOIN`, `GROUP BY`, aggregates other than `COUNT(*)` |
+| `CREATE TABLE`, `CREATE INDEX`, `INSERT`, `SELECT`, `UPDATE`, `DELETE` | `ALTER`, `DROP`, foreign keys |
+| One `INTEGER PRIMARY KEY` and one more `INTEGER` index per table | Several writers at once |
+| `WHERE` with `AND`, `OR`, `NOT`, `IS NULL`; `ORDER BY`; `LIMIT` | `OFFSET` |
+| `BEGIN`, `COMMIT`, `ROLLBACK` in the shell | Transactions over HTTP |
+| `EXPLAIN` | Statistics and a cost model |
+
+**Good to know**
+
+- Types are strict: on a `REAL` column, `gpa >= 3` is an error and `gpa >= 3.0` works.
+- An error inside a transaction stops it until `ROLLBACK`.
+- Deleted rows leave their space unused. A file grows to at most 1 GiB.
+- This is a project for learning, and it is not tested with real power loss. Keep a copy of data that matters.
+
+## CLI
+
+```text
+tinysql shell [--create] <file.tinydb>   run SQL, typed or from standard input
+tinysql serve <file.tinydb> [options]    serve the file to Studio on this computer
+      --port <port>                      default 8787; 0 picks a free port
+      --studio-origin <url>              browser origin that may connect (repeatable)
+tinysql doctor <file.tinydb>             recover the file if needed and check every page
+      --allow-unsupported-fs             open files outside APFS and ext4; commits may not be durable
+```
+
+In this repository, `cargo run --release -p tinysql-cli --` stands for `tinysql`. In the shell, `.help` lists the commands, `.tables` and `.schema` show the tables, and `.quit` leaves.
+
+Exit codes: `0` success, `1` error, `2` wrong usage.
+
+## Studio
+
+Needs **Node.js 26** and **pnpm 9**.
+
+```bash
+pnpm install
+pnpm --filter @tinysql/studio build
+pnpm --filter @tinysql/studio start                      # http://127.0.0.1:3100
+```
+
+In a second terminal:
+
+```bash
+cargo run --release -p tinysql-cli -- serve demo.tinydb  # prints the token
+```
+
+Open <http://127.0.0.1:3100> and paste the token. A database can be open in one program at a time, so leave the shell first.
+
+## How it works
 
 ```mermaid
 flowchart LR
-    A["SQL text"] --> B["Lexer<br/>tokens + byte spans"]
-    B --> C["Parser<br/>AST"]
-    C --> D["Binder<br/>names + strict types"]
-    D --> E["Planner<br/>heap scan / PK / index"]
-    E --> F["Executor"]
-    F --> G["Transaction overlay<br/>+ redo WAL"]
-    G --> H["Pager · heap · B+ trees · catalog"]
-    H --> I[(".tinydb + .wal")]
+  subgraph Tools
+    CLI[tinysql shell]
+    ST[Studio<br/>Next.js] -->|/v1 + token| API[local server<br/>Axum]
+  end
+  subgraph Engine
+    LX[lexer · parser] --> PL[binder · planner<br/>primary key, index or scan]
+    PL --> EX[executor]
+    EX --> PG[pager<br/>4 KB pages · B+ trees]
+  end
+  CLI --> LX
+  API --> LX
+  PG --> WAL[(.wal<br/>redo log)]
+  PG --> DB[(.tinydb)]
 ```
 
-The same engine library serves both front doors:
+A commit goes to the log first and is synced there. Only then do the pages go to the database file. After a crash, opening the file replays the log.
 
-| Interface | What it is | Where it runs |
-|---|---|---|
-| `tinysql` CLI | interactive shell with transactions | your terminal |
-| `tinysql serve` | authenticated JSON API, loopback only (`127.0.0.1`) | your machine |
-| Studio | Next.js workbench: editor, results, `EXPLAIN` plans, schema | your browser, talking to your local server |
-| Website | static docs and architecture explainers | public, never touches a database |
+| Path | What it is |
+| --- | --- |
+| `crates/tinysql-engine` | All SQL behavior, storage and recovery |
+| `crates/tinysql-cli` | The `tinysql` command |
+| `crates/tinysql-server` | The local HTTP server |
+| `apps/studio` | Studio, the browser workbench |
+| `apps/site` | The public website and user documentation, static files only |
+| `packages/ui` | Styles and parts that both apps share |
+| `scripts` | Golden file programs and project checks |
 
-## What v0.3 will support
+## Privacy and security
 
-```sql
-CREATE TABLE students (
-  id INTEGER PRIMARY KEY,
-  name TEXT NOT NULL,
-  gpa REAL,
-  active BOOLEAN NOT NULL,
-  year INTEGER
-);
-CREATE INDEX idx_students_year ON students (year);
+- **Local only:** no account and no cloud, and TINYSQL sends no telemetry. Next.js, which builds Studio, collects anonymous usage statistics unless you set `NEXT_TELEMETRY_DISABLED=1`. The server refuses every address except `127.0.0.1`.
+- **Protected from other websites:** each request needs the token, and the server checks `Host` and `Origin`.
+- **Damaged files are refused:** each page has a checksum, and TINYSQL does not guess. Checksums find accidents, not forgeries.
+- **The website never touches a database.** Each build is scanned for local API code.
 
-INSERT INTO students (id, name, gpa, active, year) VALUES (1, 'Alex', 3.85, TRUE, 2026);
+Details: [threat model](docs/security.md) · [SECURITY.md](SECURITY.md) (report vulnerabilities privately).
 
-SELECT id, name FROM students WHERE gpa >= 3.50 ORDER BY id ASC LIMIT 50;
-SELECT COUNT(*) FROM students WHERE active = TRUE;
+## Quality
 
-BEGIN;
-UPDATE students SET gpa = 3.90 WHERE id = 1;
-ROLLBACK;
+| Check | Result |
+| --- | --- |
+| Rust unit, golden file, recovery, HTTP and command tests | 59 passing |
+| Studio in Chromium against the real server, with axe | 20 passing |
+| Website in Chromium, with axe | 20 passing |
+| API examples against the OpenAPI file | 35 of 35 valid |
+| Review of the recovery code and the server | by separate AI model sessions, not by people; [findings and fixes](docs/reviews/) |
+| CI | Linux and macOS |
 
-EXPLAIN SELECT * FROM students WHERE id = 1;   -- PK LOOKUP students.id = 1
-```
+Benchmarks (Apple M4, 100,000 rows): lookup by primary key about 0.002 ms, full scan 7 to 8 ms, commit 10 to 20 ms because it waits for the disk. See [`docs/benchmarks.md`](docs/benchmarks.md).
 
-| Included | Deliberately excluded |
-|---|---|
-| `INTEGER` (i64), `REAL`, `TEXT`, `BOOLEAN`, `NULL` with three-valued logic | `JOIN`, `GROUP BY`, aggregates beyond `COUNT(*)` |
-| One `INTEGER PRIMARY KEY` per table, B+ tree indexed | `ALTER` / `DROP TABLE`, foreign keys, triggers |
-| One optional secondary `INTEGER` index per table | concurrent writers, MVCC |
-| `WHERE` with `AND` / `OR` / `NOT`, `ORDER BY`, `LIMIT` | `OFFSET` / pagination, cloud hosting |
-| Explicit transactions with rollback, redo WAL, crash recovery | network SQL protocol, accounts |
-| `EXPLAIN` showing the plan the executor actually runs | an optimizer cost model |
+[Status](docs/status.md) says what was tested and what was not.
 
-Full grammar and rules: [ADR-02](docs/decisions/ADR-02-sql-tokens-and-semantics.md).
+## Documentation
 
-## Status
-
-| Milestone | Scope | State |
-|---|---|---|
-| **M0** | specifications, ADRs, golden fixtures, CI | 🔵 in progress: all drafts written, awaiting review |
-| M1 | lexer, parser, binder | ⚪ blocked on M0 approval |
-| M2 | in-memory execution | ⚪ |
-| M3 | on-disk pages and catalog | ⚪ |
-| M4 | B+ tree indexes and `EXPLAIN` | ⚪ |
-| M5 | transactions, WAL, crash recovery | ⚪ |
-| M6 | CLI and benchmarks | ⚪ |
-| M7 | local API, Studio, public site | ⚪ |
-| M8 | release | ⚪ |
-
-Requirements: **1 of 56** required items passes today (CI green on a clean checkout). Live numbers: `python3 scripts/release-gate.py --report`.
-
-## What exists today
-
-| Artifact | Where |
-|---|---|
-| 12 architecture decision records | [`docs/decisions/`](docs/decisions/) |
-| SQL golden tests: 39 lexer, 44 parser, 7 limit, 7 semantic scripts | [`crates/tinysql-engine/tests/fixtures/sql/`](crates/tinysql-engine/tests/fixtures/sql/) |
-| Byte-exact page, B+ node and WAL samples | [`crates/tinysql-engine/tests/fixtures/format/`](crates/tinysql-engine/tests/fixtures/format/) |
-| Crash and failure matrix (39 points) | [`docs/wal-failpoint-matrix.csv`](docs/wal-failpoint-matrix.csv) |
-| Local API spec, OpenAPI 3.1 + 32 examples | [`docs/api/`](docs/api/) |
-| Threat model | [`docs/security.md`](docs/security.md) |
-| Design system, wireframes for all 18 routes, motion plan | [`docs/design/`](docs/design/) |
-| Requirements matrix | [`docs/requirements-matrix.csv`](docs/requirements-matrix.csv) |
-| Rust workspace skeleton | [`crates/`](crates/) |
-
-## Run the checks
-
-Requires Rust (the pinned 1.100.0 installs automatically through `rustup`), Python 3 with `PyYAML` and `jsonschema`, and Node.js.
-
-```bash
-git clone https://github.com/Sendiw14/TinySQL.git
-cd TinySQL
-cargo test --workspace --all-targets
-python3 scripts/fixtures/run.py check
-python3 scripts/check-api-fixtures.py
-```
-
-Every check and what it proves: [`docs/testing.md`](docs/testing.md).
-
-## Repository layout
-
-```text
-crates/
-  tinysql-engine/     the only home of SQL behavior
-  tinysql-cli/        thin terminal adapter
-  tinysql-server/     thin loopback HTTP adapter
-docs/
-  decisions/          ADR-01 … ADR-12
-  api/                openapi.yaml + golden JSON examples
-  design/             tokens, wireframes, motion
-  implementation/     canonical specification
-scripts/              fixture generators and project checks
-```
-
-`apps/site` and `apps/studio` arrive in M7.
-
-## Principles
-
-1. **Correctness before features.** A milestone ships only when its tests pass; website polish is cut before durability work is.
-2. **Honest limits.** Unsupported SQL fails with a clear error and a suggestion, never a silent guess.
-3. **Uncertain is not rolled back.** If a commit's outcome can't be known, TINYSQL says so and stops writing.
-4. **Local by default.** The API binds to `127.0.0.1` only and requires a token; the public website never talks to it.
+- [Index](docs/README.md): where each subject lives
+- [Decision records](docs/decisions/README.md) and [specification](docs/implementation/master-prompt.md)
+- [API (OpenAPI)](docs/api/openapi.yaml) · [Error codes](docs/error-codes.md) · [How to run every check](docs/testing.md)
+- [Requirements](docs/requirements-matrix.csv) · [Changelog](CHANGELOG.md)
 
 ## Contributing
 
-The project is in design review. Read the [specification](docs/implementation/master-prompt.md) and the [ADRs](docs/decisions/) first; open an issue to discuss a change before sending code.
+```bash
+cargo test --workspace
+pnpm lint && pnpm typecheck && pnpm build
+pnpm test:studio && pnpm test:site
+```
+
+Golden files come from the programs in `scripts/fixtures`, never from the engine. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 

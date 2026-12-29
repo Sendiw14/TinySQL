@@ -1,0 +1,79 @@
+@import "tailwindcss";
+@import "@tinysql/ui/theme.css";
+@source "../../../packages/ui/src";
+
+/* Without JavaScript every step is readable, one below the other. With it, the steps share one place. */
+@media (scripting: enabled) {
+  .steps {
+    display: grid;
+  }
+  .steps > li {
+    grid-area: 1 / 1;
+    min-width: 0;
+    transition: opacity 250ms ease-out;
+  }
+  .steps > li[data-active="false"] {
+    visibility: hidden;
+    opacity: 0;
+  }
+  /* On a phone the space for the tallest step would be a long empty gap. */
+  @media (width < 48rem) {
+    .steps > li[data-active="false"] {
+      display: none;
+    }
+  }
+}
+@media (scripting: none) {
+  .steps > li + li {
+    margin-top: 2.5rem;
+  }
+  .step-controls {
+    display: none;
+  }
+}
+
+/* The one movement on page load: the lexer measures the query. The text itself is there from the start. */
+.token-bar {
+  transform-origin: left;
+  animation: measure 450ms cubic-bezier(0.2, 0, 0, 1) both;
+}
+@keyframes measure {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+@layer components {
+  .prose {
+    @apply space-y-5;
+  }
+  .prose > :where(p, ul, ol) {
+    max-width: 68ch;
+  }
+  /* Error codes are long words, and some system fonts are wide. */
+  .prose > :where(h2, h3) {
+    overflow-wrap: anywhere;
+  }
+  .prose > h2 {
+    @apply pt-6 text-2xl font-semibold;
+  }
+  .prose > h3 {
+    @apply pt-2 text-lg font-semibold;
+  }
+  .prose > :where(ul, ol) {
+    @apply space-y-2 pl-5;
+  }
+  .prose > ul {
+    list-style: disc;
+  }
+  .prose > ol {
+    list-style: decimal;
+  }
+  .prose :where(p, li, td, dd) > a,
+  .text-link {
+    @apply text-accent underline decoration-1 underline-offset-4 hover:decoration-2;
+  }
+  .prose :where(p, li, td, th) > code {
+    @apply rounded-control bg-elevated px-1 py-0.5 font-mono text-[0.9em] break-words;
+  }
+}

@@ -1,0 +1,10 @@
+name: Idea or question
+description: A clearer explanation, a missing test, or a question about how it works
+body:
+  - type: textarea
+    id: text
+    attributes:
+      label: What would help, and why?
+      description: New SQL features are not planned for v0.3.
+    validations:
+      required: true

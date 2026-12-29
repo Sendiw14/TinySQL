@@ -1,5 +1,7 @@
 # M0 status
 
+> Record of the design phase, kept as it was written. The current state is in [status.md](status.md). The owner approved all decisions on 2026-12-29.
+
 Date: 2026-11-22 · Milestone: **M0 in progress — gate NOT passed**
 Canonical spec: `docs/implementation/master-prompt.md`, v6, sha256 `549a3403f2874266dcc3804eed8b0df73ba55ca6268e51bfb51610657e8c40ea`
 Session: Claude Code 2.1.319, model `claude-opus-5-5`. Effort and Ultracode setting of this session: UNVERIFIED (not inspected).

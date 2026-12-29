@@ -137,7 +137,7 @@ def build():
     sb0 = superblock(1, 2, 0)
     cat0, _ = slotted(T_CATALOG, 1, 0, [])
     out["format/genesis.tinydb"] = bytes(sb0 + cat0)
-    out["format/genesis.fields.json"] = {"adr": "ADR-03", "status": "PROPOSED", "file_length": 8192, "page0": [
+    out["format/genesis.fields.json"] = {"adr": "ADR-03", "status": "APPROVED", "file_length": 8192, "page0": [
         [0, 8, "magic", "TINYSQL1"], [8, 2, "version", 1], [10, 2, "page_size", 4096], [12, 4, "catalog_root", 1],
         [16, 16, "db_uuid", UUID.hex()], [32, 4, "next_page_id", 2], [36, 8, "last_applied_txid", 0],
         [44, 4, "crc32c", "0x%08X" % struct.unpack_from("<I", sb0, 44)[0]], [48, 4048, "reserved", "zero"]],
@@ -211,7 +211,7 @@ def build():
     for nm, f in (("BEGIN", f_begin), ("PAGE_IMAGE page 2", f_p2), ("PAGE_IMAGE page 0", f_p0), ("COMMIT", f_commit)):
         layout.append({"frame": nm, "offset": o, "length": len(f), "crc32c": "0x%08X" % struct.unpack_from("<I", f, len(f) - 4)[0]})
         o += len(f)
-    out["format/wal_one_txn.fields.json"] = {"adr": "ADR-05", "status": "PROPOSED", "file_length": len(wal),
+    out["format/wal_one_txn.fields.json"] = {"adr": "ADR-05", "status": "APPROVED", "file_length": len(wal),
         "header": [[0, 8, "magic", "TSQLWAL1"], [8, 2, "wal_version", 1], [10, 2, "page_size", 4096], [12, 4, "reserved", 0],
                    [16, 16, "db_uuid", UUID.hex()], [32, 8, "base_txid", 2], [40, 8, "salt", "0x%016X" % SALT],
                    [48, 12, "reserved", "zero"], [60, 4, "crc32c", "0x%08X" % struct.unpack_from("<I", whdr, 60)[0]]],
@@ -223,10 +223,22 @@ def build():
     torn_tail = wal[:-10]
     midlog = bytearray(wal); midlog[64 + len(f_begin) + 100] ^= 0xFF
     out["format/wal_torn_tail.wal"] = torn_tail
-    out["format/wal_midlog_corrupt.wal"] = bytes(midlog) + frame(1, 4, b"") + frame(3, 4, struct.pack("<II", 0, crc32c(b"")))
+    f_begin4, f_p04 = frame(1, 4, b""), frame(2, 4, struct.pack("<I", 0) + bytes(superblock(1, 5, 4)))
+    f_commit4 = frame(3, 4, struct.pack("<II", 1, crc32c(f_p04[-4:])))
+    # Database at txid 2 onto which wal_one_txn.wal replays. Only page 2 and page 0 differ afterwards.
+    others = [bytes(slotted(T_CATALOG, 1, 2, [rec])[0]), bytes(slotted(T_HEAP, 2, 2, recs)[0]),
+              bytes(leaf(3, 2, [(1, 2, 0, 0), (2, 2, 1, 0), (3, 2, 2, 1)])),
+              bytes(leaf(4, 2, [(2025, 2, 2, 1, 0), (2026, 1, 2, 0, 0), (2026, 3, 2, 2, 1)], secondary=True))]
+    out["format/wal_base_txid2.tinydb"] = bytes(superblock(1, 5, 2)) + b"".join(others)
+    others[1] = out["format/heap_page.bin"]
+    out["format/wal_one_txn_replayed.tinydb"] = bytes(superblock(1, 5, 3)) + b"".join(others)
+    out["format/wal_midlog_corrupt.wal"] = bytes(midlog) + f_begin4 + f_p04 + f_commit4
     out["format/wal_negative_cases.json"] = {"adr": "ADR-05", "cases": [
-        {"file": "wal_torn_tail.wal", "expect": "discard incomplete txn 3; DB state = before txn 3"},
-        {"file": "wal_midlog_corrupt.wal", "expect": {"error": "CORRUPT_WAL"},
+        {"file": "wal_one_txn.wal", "db": "wal_base_txid2.tinydb", "expect": {"db": "wal_one_txn_replayed.tinydb"},
+         "why": "complete txn 3 is replayed"},
+        {"file": "wal_torn_tail.wal", "db": "wal_base_txid2.tinydb", "expect": {"db": "wal_base_txid2.tinydb"},
+         "why": "txn 3 is incomplete and is discarded"},
+        {"file": "wal_midlog_corrupt.wal", "db": "wal_base_txid2.tinydb", "expect": {"error": "CORRUPT_WAL"},
          "why": "txn 3 page image corrupt but a valid COMMIT for txn 4 follows"},
         {"file": "wal_one_txn.wal", "db": "genesis.tinydb", "expect": {"error": "CORRUPT_WAL"},
          "why": "superblock last_applied_txid 0 < WAL base_txid 2: transactions 1-2 are missing (ADR-05 recovery step 3)"}]}

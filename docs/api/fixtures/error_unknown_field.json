@@ -19,7 +19,7 @@
     "error": {
       "category": "http",
       "code": "HTTP_BAD_REQUEST",
-      "message": "unknown field: path",
+      "message": "the request body must be an object with one string field: sql",
       "span": null,
       "retry": "never",
       "commit_outcome": "not_applicable"

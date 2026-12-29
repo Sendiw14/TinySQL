@@ -3,7 +3,7 @@ resolver = "3"
 members = ["crates/tinysql-engine", "crates/tinysql-cli", "crates/tinysql-server"]
 
 [workspace.package]
-version = "0.0.0"
+version = "0.3.0"
 edition = "2024"
 license = "MIT"
 publish = false
@@ -13,3 +13,7 @@ unsafe_code = "forbid"
 
 [workspace.lints.clippy]
 arithmetic_side_effects = "warn"
+
+# The crash and model tests run hundreds of thousands of cases. Overflow and debug checks stay on.
+[profile.test]
+opt-level = 2

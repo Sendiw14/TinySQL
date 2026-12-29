@@ -22,20 +22,16 @@ Status: PROPOSED (ADR-11). Owner: frontend lane. Nothing is built; no screenshot
 | destructive | #B42318 | errors, destructive confirm (icon + text) |
 | focus | #1746A2 | 2px focus ring, 2px offset |
 
-Evidence: `node scripts/contrast.mjs` → 32/32 PASS (token math, 2026-11-22). Rendered contrast is UNVERIFIED until M7.
+Evidence: `node scripts/contrast.mjs` → 32/32 PASS (token math, 2026-11-22). axe checks the rendered contrast of every page in the browser tests.
 Status is never shown by color alone: every state pill has an icon and a word.
 
 ## Typography
-| Role | Family | License | Package (checked 2026-11-22) |
-|---|---|---|---|
-| Text and display | Instrument Sans (variable) | SIL OFL 1.1 | `@fontsource-variable/instrument-sans` 5.3.0 |
-| Code, SQL, bytes | JetBrains Mono (variable) | SIL OFL 1.1 | `@fontsource-variable/jetbrains-mono` 5.3.0 |
-Self-hosted, Latin subset, `font-display: swap`, metric-matched fallbacks (`system-ui`, `ui-monospace`) to keep CLS near zero.
+Both apps use the fonts of the operating system: `ui-sans-serif, system-ui` for text and `ui-monospace` for code, SQL and bytes. Nothing is downloaded and nothing shifts while the page loads. The first plan chose Instrument Sans and JetBrains Mono (SIL OFL 1.1); the owner has not approved the packages.
 Scale (rem, 16px base): 0.75 / 0.875 / 1 / 1.125 / 1.375 / 1.75 / 2.25 / 3 / 4. Body 1rem / 1.6. Reading measure ≤ 72ch. Headings tracking −0.01em; mono never below 0.8125rem.
 Rejected: Inter (very common in SaaS; weakens the distinct identity), Geist (strongly tied to another brand).
 
 ## Icons
-Lucide (`lucide-react` 1.77.0, ISC). One library only. 1.5px stroke to match hairline diagrams. Every icon-only button has a text label (`aria-label`) and a tooltip that is never the only instruction.
+A few small SVG icons drawn for this project, in `packages/ui/src/index.tsx`. Every control has a text label.
 
 ## Spacing and layout
 4px base; steps 4, 8, 12, 16, 24, 32, 48, 64, 96. Desktop 12-column grid, 24px gutters, max content width 1200px. Breakpoints tested: 320, 375, 390, 768, 1024, 1440, 1920.
@@ -45,10 +41,8 @@ Radius: 4px controls, 8px cards. Elevation: border first, shadow only for overla
 Pages drawn as 4096-wide proportional bars (header 32 B, slot directory, free space, rows growing down). B+ nodes as boxes with real key counts. WAL as a horizontal frame strip with BEGIN / PAGE_IMAGE / COMMIT labelled and the sync point marked. Diagrams are SVG in the repo with a text equivalent beside each.
 
 ## Asset provenance
-| Asset | Source | License | State |
-|---|---|---|---|
-| Instrument Sans | Fontsource / Google Fonts | OFL-1.1 | chosen, not installed |
-| JetBrains Mono | Fontsource / JetBrains | OFL-1.1 | chosen, not installed |
-| Lucide icons | lucide.dev | ISC | chosen, not installed |
-| Diagrams | original, in repo | MIT (project) | not drawn |
-| Screenshots | real app captures only | MIT (project) | none exist; site shows labelled illustrations until M7 |
+| Asset | Source | License |
+|---|---|---|
+| Icons and logo | drawn for this project | MIT (project) |
+| Diagrams | HTML and CSS in the repository, with numbers from a real database file | MIT (project) |
+| Screenshots | taken from the running Studio by `apps/studio/tests/screenshots.spec.ts` | MIT (project) |

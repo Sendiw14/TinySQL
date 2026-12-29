@@ -1,0 +1,20 @@
+{
+  "name": "tinysql",
+  "private": true,
+  "license": "MIT",
+  "packageManager": "pnpm@9.15.9",
+  "engines": {
+    "node": ">=26.13.1 <27"
+  },
+  "scripts": {
+    "lint": "biome ci .",
+    "typecheck": "pnpm -r --parallel typecheck",
+    "build": "pnpm -r build",
+    "test:site": "pnpm --filter @tinysql/site test",
+    "test:studio": "pnpm --filter @tinysql/studio test"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.12",
+    "typescript": "7.1.2"
+  }
+}

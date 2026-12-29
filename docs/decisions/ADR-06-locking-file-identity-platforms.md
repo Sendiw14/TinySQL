@@ -1,6 +1,6 @@
 # ADR-06 OS locking, file identity, creation, backup and supported targets
 
-Status: PROPOSED · Author: Sendiw14 · Reviewer: owner + backend reviewer (pending) · Date: 2026-11-22
+Status: APPROVED by the repository owner 2026-12-29 · Author: Sendiw14 · Reviewer: owner + backend reviewer (pending) · Date: 2026-11-22
 Audit refs: AUD-02, AUD-06, AUD-14
 
 ## Decision
@@ -17,7 +17,7 @@ Audit refs: AUD-02, AUD-06, AUD-14
 
 ### Path and identity
 - The path given is used as-is; no search paths. `lstat`: a symlink at the DB path → `UnsupportedPath`. Hard link count > 1 → `UnsupportedPath` (two names would split lock identity and WAL naming).
-- WAL path is always `<db path> + ".wal"`; a symlink there → `UnsupportedPath`.
+- WAL path is always `<db path> + ".wal"`; a symlink or a file with more than one hard link there → `UnsupportedPath`. A new WAL gets the permission bits of the database file (minus the umask). An existing WAL loses, at open, the bits that the database file does not have.
 
 ### Creation (genesis)
 Explicit create only (`tinysql shell --create path` or an `open_or_create` API); plain `open` of a missing file is `NotFound`.
@@ -26,7 +26,7 @@ Explicit create only (`tinysql shell --create path` or an `open_or_create` API);
 3. `std::fs::hard_link(tmp, path)`: atomic, fails with `AlreadyExists` if the target appeared meanwhile. Then remove tmp. `sync_all` the parent directory.
 4. Open normally (lock, validate).
 - Crash before step 3: only a `.tmp-*` file exists; the database does not exist. `open` ignores tmp files; `tinysql doctor` (M6) lists them for manual deletion. Never auto-deleted.
-- Crash after step 3 before tmp removal: a valid DB plus a second hard link → open sees link count 2 and fails with a message naming the tmp file to delete. (Reviewer: acceptable, or remove tmp files matching the exact pattern automatically?)
+- Crash after step 3 before tmp removal: a valid DB plus a second hard link → open sees link count 2 and fails with a message naming the tmp file to delete. The owner confirmed this on 2026-12-30; TINYSQL never deletes the leftover itself.
 - A partially written file can never appear at `<path>`: the link happens only after `sync_all`.
 - Disk full during creation: error, tmp removed best-effort, nothing at `<path>`.
 

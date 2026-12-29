@@ -1,0 +1,5 @@
+id | name  |  gpa | active | year
+---+-------+------+--------+-----
+ 1 | Amara | 3.85 | TRUE   | 2026
+ 3 | Chidi | NULL | FALSE  | 2026
+(2 rows)
