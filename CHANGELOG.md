@@ -1,8 +1,8 @@
 # Changelog
 
-There is no release yet. The source calls itself `0.3.0-alpha.1`. Until the first release, the file format and the API can still change without a way to convert old files.
+You build TINYSQL from source; there are no downloads. Before version 1.0, a new version can change the file format and the API without a way to convert old files.
 
-## Unreleased
+## 0.3.0
 
 ### Added
 - SQL engine: `CREATE TABLE`, `CREATE INDEX`, `INSERT`, `SELECT`, `UPDATE`, `DELETE`, `EXPLAIN`, and explicit transactions

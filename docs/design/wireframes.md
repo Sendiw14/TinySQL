@@ -13,7 +13,7 @@ Test ID = `page-<route slug>`. Copy here is placeholder; final copy is reviewed 
 Objective: understand what TINYSQL is, what it is not, and how to try it locally.
 Primary CTA: Get started → `/docs/getting-started`. Secondary: View source on GitHub.
 Sections in order:
-1. Hero: headline ("A relational database, written from scratch in Rust, that shows its work"), one-line sub, CTAs, pre-release badge.
+1. Hero: headline ("A relational database, written from scratch in Rust, that shows its work"), one-line sub, CTAs.
 2. Query strip (M-02): `SELECT name FROM students WHERE id = 1;` split into tokens → AST → plan (PK LOOKUP) → page/slot → result row. Labelled "illustration" until real output exists.
 3. Feature grid (6): lexer/parser, typed executor, 4 KB pages, B+ indexes, redo WAL, local Studio. Each links to its docs page.
 4. Example SQL + output, copy button.
@@ -61,7 +61,7 @@ Routes; auth (bearer + Host + Origin); typed values with i64 strings; status cod
 Accordion per problem: missing toolchain, LOCKED, unsupported SQL, token mismatch, CORRUPT_FILE, NO_SPACE, uncertain commit, safe backup. Each: symptom, cause, safe action, what not to do.
 
 ### `/changelog` — page-changelog
-Before first release: one "Pre-release — no versions published" panel with current milestone. Later: version, date, changes, migration notes.
+Per version: number, changes, notes about files. No pre-release label (owner decision, 2026-12-30).
 - **M**: single column; **D**: content 8/12 centered.
 
 All `/docs/*`: breadcrumb, H1, "where this sits in the query path" strip, content, previous/next doc links, "edit on GitHub".

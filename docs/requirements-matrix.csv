@@ -47,7 +47,7 @@ R-045,MUST,P0,site,11 public routes static with real content,MP §7A,M7c,fronten
 R-046,MUST,P0,security,Public artifact has no localhost/API/token/Studio code,MP §1 §6,M7c,frontend,ADR-09,scripts/check-static-artifact.sh and --self-test; site: pages request nothing outside the site,PASS,,UNVERIFIED
 R-047,MUST,P0,site,Journey J3 completes; quickstart verified from clean clone,MP §1,M7c,frontend,ADR-01,site: every link leads somewhere; README commands run in a fresh clone 2026-12-30,PASS,,UNVERIFIED
 R-048,MUST,P1,site,Sitemap/robots/OG/canonical/404/metadata,MP §7A,M7c,frontend,,"site: each page has its own title, description and address; sitemap, robots and the 404 page",PASS,,UNVERIFIED
-R-049,MUST,P1,site,Changelog honest pre-release status,MP §7A,M7c,frontend,,CHANGELOG.md and /changelog say that nothing is released,PASS,,UNVERIFIED
+R-049,MUST,P1,site,Changelog honest pre-release status,MP §7A,M7c,frontend,,owner decision 2026-12-30: no pre-release label; CHANGELOG.md and /changelog say that there are no downloads,PASS,,UNVERIFIED
 R-050,SHOULD,P2,site,Teaching diagrams with accessible stepping,MP §7A §8,M7c,frontend,ADR-11,site: every step of the explanations is readable; the reader controls the steps,PASS,,UNVERIFIED
 R-051,MUST,P1,a11y,WCAG 2.2 AA target; no serious/critical axe issues in essential flows,MP §9,M7b-M7c,frontend,ADR-11,axe finds nothing on any page at five widths; keyboard tests pass. No screen reader and no person has tested it,IMPLEMENTED,,UNVERIFIED
 R-052,MUST,P1,a11y,Token contrast pairs meet minimums; rendered contrast rechecked,MP §8,M0/M7,frontend,ADR-11,scripts/contrast.mjs; axe color-contrast on rendered pages,PASS,,UNVERIFIED

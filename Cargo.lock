@@ -360,7 +360,7 @@ checksum = "38e2e59f9899319b8392d162b49e5c1aa92bea310f46378de43eba6e47f5aebb"
 
 [[package]]
 name = "tinysql-cli"
-version = "0.3.0-alpha.1"
+version = "0.3.0"
 dependencies = [
  "serde_json",
  "tinysql-engine",
@@ -370,7 +370,7 @@ dependencies = [
 
 [[package]]
 name = "tinysql-engine"
-version = "0.3.0-alpha.1"
+version = "0.3.0"
 dependencies = [
  "rustix",
  "serde_json",
@@ -378,7 +378,7 @@ dependencies = [
 
 [[package]]
 name = "tinysql-server"
-version = "0.3.0-alpha.1"
+version = "0.3.0"
 dependencies = [
  "axum",
  "hyper",

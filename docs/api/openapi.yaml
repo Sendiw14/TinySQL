@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: TINYSQL local API
-  version: api-v1-alpha-1
+  version: 0.3.0
   description: |
     APPROVED (ADR-07, ADR-08). Loopback only (127.0.0.1). Every route needs the startup bearer token.
     Host must be 127.0.0.1:<port> or localhost:<port>. Origin, when present, must be an allowed Studio origin.

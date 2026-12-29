@@ -3,6 +3,8 @@
 The repository owner approved all 12 ADRs on 2026-12-29, including the seven flagged decisions as drafted.
 ADR-05 and ADR-08 were then independently reviewed (`docs/reviews/`); the owner approved the resulting changes on 2026-12-30, except automatic removal of a leftover temporary name (ADR-06 keeps manual deletion). A later change to bytes or behavior needs a new owner approval.
 
+On 2026-12-30 the owner decided that the project does not use a pre-release label. The version is `0.3.0`. This replaces the pre-release status that section 7A of the specification asks for. No tag or release exists.
+
 **Waiting for the owner.** The code reviews of 2026-12-30 led to these rules, which are built and tested but not yet approved:
 - ADR-05: the first commit of a session empties and syncs the WAL (one more sync per session); the database length is checked before a replay.
 - ADR-06: a WAL with a second hard link is refused; the WAL is never easier to read than the database.

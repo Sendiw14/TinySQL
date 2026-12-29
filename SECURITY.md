@@ -1,6 +1,6 @@
 # Security
 
-TINYSQL is a pre-release learning project. There is no supported version yet, and it is not meant for important or confidential data.
+TINYSQL is a learning project. It is not meant for important or confidential data. Fixes go to the `main` branch.
 
 ## Report a problem
 
