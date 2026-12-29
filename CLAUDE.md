@@ -4,7 +4,7 @@ Canonical spec: `docs/implementation/master-prompt.md` (v6, sha256 recorded in `
 Read it and the relevant `docs/decisions/` ADRs before any task. This file does not restate requirements.
 
 Invariants (summary only; the master prompt wins on conflict):
-- Current milestone: **M0** (contract freeze). No M3/M4/M5 storage, WAL or recovery code until their ADRs and golden fixtures are APPROVED.
+- Current milestone: **M8** (release preparation). M1 to M7 are built; `docs/status.md` has the evidence and what is open. No release without the owner.
 - ADR status `PROPOSED` is not approval. Only the repository owner approves.
 - Never claim PASS without a reproducible command and its output. Use UNVERIFIED when evidence is missing.
 - No push, merge, deploy or release without explicit owner permission.

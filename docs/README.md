@@ -1,20 +1,20 @@
 # Documentation index
 
-Until ADRs are approved, the ADR is the source; the user-facing doc is written from it after approval (master prompt §14). No content is duplicated in two places.
+User documentation is the text of the website, in `apps/site/app`. Exact rules are in the decision records. Nothing is written twice: this table says where each subject lives.
 
-| Required doc (master prompt §4) | Current source | State |
+| Subject | For users | Exact rules |
 |---|---|---|
-| architecture.md | master prompt §4, ADR-01, ADR-09 | to write after approval |
-| sql-dialect.md | ADR-02 + `crates/tinysql-engine/tests/fixtures/sql/` | PROPOSED |
-| file-format.md | ADR-03, ADR-04 + `crates/tinysql-engine/tests/fixtures/format/` | PROPOSED |
-| transaction-model.md | ADR-02 (policy), ADR-05 + [wal-failpoint-matrix.csv](wal-failpoint-matrix.csv) | PROPOSED |
-| api.md | ADR-07, ADR-08, [api/openapi.yaml](api/openapi.yaml), [api/fixtures/](api/fixtures/) | PROPOSED |
-| error codes | [error-codes.md](error-codes.md) | PROPOSED |
-| security.md | [security.md](security.md) | PROPOSED |
-| recovery-and-backup.md | ADR-05, ADR-06 (backup section) | PROPOSED |
-| supported-platforms.md | ADR-06, ADR-10 | PROPOSED; no platform verified |
-| design-system.md, motion.md | ADR-11, [design/](design/) | PROPOSED |
-| testing.md | [testing.md](testing.md) | current |
-| requirements-matrix.csv | [requirements-matrix.csv](requirements-matrix.csv) | current |
-| route-matrix.csv | [route-matrix.csv](route-matrix.csv) (generated) | current |
-| benchmarks.md, studio.md | M6, M7b | not started |
+| Architecture | [architecture](../apps/site/app/architecture/page.tsx) | [ADR-01](decisions/ADR-01-scope-and-users.md), [ADR-09](decisions/ADR-09-public-local-separation.md) |
+| First steps and backups | [getting started](../apps/site/app/docs/getting-started/page.tsx) | [ADR-06](decisions/ADR-06-locking-file-identity-platforms.md) |
+| SQL dialect | [SQL dialect](../apps/site/app/docs/sql-dialect/page.tsx) | [ADR-02](decisions/ADR-02-sql-tokens-and-semantics.md), [golden cases](../crates/tinysql-engine/tests/fixtures/sql/) |
+| File format | [file format](../apps/site/app/docs/file-format/page.tsx) | [ADR-03](decisions/ADR-03-page-catalog-row-formats.md), [ADR-04](decisions/ADR-04-btree-keys-locators-plans.md), [golden files](../crates/tinysql-engine/tests/fixtures/format/) |
+| Transactions and recovery | [transactions](../apps/site/app/docs/transactions/page.tsx) | [ADR-05](decisions/ADR-05-transactions-wal-recovery.md), [failure table](wal-failpoint-matrix.csv) |
+| HTTP API | [API](../apps/site/app/docs/api/page.tsx) | [ADR-07](decisions/ADR-07-json-openapi.md), [ADR-08](decisions/ADR-08-localhost-security-limits.md), [OpenAPI](api/openapi.yaml), [examples](api/fixtures/) |
+| Studio | [local Studio](../apps/site/app/docs/local-studio/page.tsx) | [ADR-09](decisions/ADR-09-public-local-separation.md) |
+| Problems and errors | [troubleshooting](../apps/site/app/docs/troubleshooting/page.tsx) | [error codes](error-codes.md) |
+| Platforms and versions | [getting started](../apps/site/app/docs/getting-started/page.tsx) | [ADR-06](decisions/ADR-06-locking-file-identity-platforms.md), [ADR-10](decisions/ADR-10-toolchain-and-dependencies.md) |
+| Design and motion | | [design system](design/design-system.md), [motion](design/motion.md), [wireframes](design/wireframes.md) |
+| Security | [SECURITY.md](../SECURITY.md) | [threat model](security.md) |
+| Evidence | | [status](status.md), [how to run every check](testing.md), [requirements](requirements-matrix.csv), [routes](route-matrix.csv), [benchmarks](benchmarks.md), [reviews](reviews/) |
+
+[M0 status](m0-status.md) is the record of the design phase and is not updated.

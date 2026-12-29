@@ -1,0 +1,26 @@
+name: Something does not work
+description: A wrong result, an error that should not happen, or a page that is broken
+body:
+  - type: markdown
+    attributes:
+      value: For a security problem, do not use this form. See SECURITY.md.
+  - type: textarea
+    id: steps
+    attributes:
+      label: What did you do?
+      description: The shortest statements or steps that show it. Use made-up data.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: input
+    id: where
+    attributes:
+      label: Commit, operating system and file system
+      placeholder: 64e559a, macOS 27, APFS
+    validations:
+      required: true

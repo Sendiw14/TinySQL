@@ -2,161 +2,118 @@
 
 # TINYSQL
 
-**A relational database, written from scratch in Rust, that shows its work.**
-
-Custom SQL parser · 4 KB slotted pages · B+ tree indexes · redo write-ahead log · local SQL Studio
+**A small relational database, written from scratch in Rust, that shows its work.**
 
 [![CI](https://github.com/Sendiw14/TinySQL/actions/workflows/ci.yml/badge.svg)](https://github.com/Sendiw14/TinySQL/actions/workflows/ci.yml)
-![Milestone](https://img.shields.io/badge/milestone-M0%20design%20freeze-blue)
 ![Status](https://img.shields.io/badge/status-pre--release-orange)
 ![Rust](https://img.shields.io/badge/rust-1.100.0-informational)
 ![License](https://img.shields.io/badge/license-MIT-green)
 
 </div>
 
+TINYSQL has its own SQL parser, planner, B+ tree indexes, page format, write-ahead log and crash recovery. No SQLite and no database library underneath. It is small enough to read from end to end.
+
 > [!WARNING]
-> **Pre-release. The engine does not run SQL yet.** The project is in milestone **M0**: every format, protocol and API is being specified and test-fixtured *before* any engine code is written. Not crash-safe. Not for real data.
+> **Pre-release, for learning.** Recovery is tested with killed programs and injected disk errors, not with real power loss. The file format can still change. Do not keep your only copy of anything in it.
 
----
+![TINYSQL Studio with a query and its result](apps/site/public/studio-result.png)
 
-## Why TINYSQL
+## Try it in one minute
 
-Most people use databases without ever seeing inside one. TINYSQL is small enough to read end to end and honest enough to trust as a learning tool:
+You need Git and [Rust](https://rustup.rs). The right Rust version installs itself.
 
-- **Every byte is specified.** Page layouts, B+ tree nodes and WAL frames are defined at byte level, with golden binary files that the code must reproduce exactly.
-- **Every claim needs evidence.** A feature is only marked `PASS` when a reproducible test proves it. The status table below is generated from that rule, not from optimism.
-- **Failure is designed, not discovered.** 39 crash and error points are mapped *before* the write-ahead log exists, each with the exact outcome a user should see.
-- **No borrowed engine.** Parsing, planning, storage, indexing and transactions are all original code. No SQLite, no ORM.
+```bash
+git clone https://github.com/Sendiw14/TinySQL.git && cd TinySQL
+```
 
-## The anatomy of a query
+```bash
+cargo run --release -p tinysql-cli -- shell --create demo.tinydb < examples/demo.sql
+```
+
+This runs [`examples/demo.sql`](examples/demo.sql) and leaves the data in `demo.tinydb`. Open it again to type your own statements:
+
+```bash
+cargo run --release -p tinysql-cli -- shell demo.tinydb
+```
+
+```text
+tinysql> EXPLAIN SELECT name FROM students WHERE year = 2026 AND active = TRUE;
+INDEX LOOKUP students.year = 2026
+FILTER active = TRUE
+PROJECT name
+```
+
+`.help` lists the shell commands and `.quit` leaves.
+
+## Use it in the browser
+
+Studio is a workbench that runs on your own computer: an editor, exact results, query plans and the schema. It needs Node.js 26 and pnpm 9.
+
+```bash
+pnpm install && pnpm --filter @tinysql/studio build && pnpm --filter @tinysql/studio start
+```
+
+In a second terminal:
+
+```bash
+cargo run --release -p tinysql-cli -- serve demo.tinydb
+```
+
+The server prints a token. Open <http://127.0.0.1:3100>, and paste the token. It changes at every start and Studio keeps it in memory only.
+
+![Studio showing the plan of a query](apps/site/public/studio-plan.png)
+
+## How a query runs
 
 ```mermaid
 flowchart LR
-    A["SQL text"] --> B["Lexer<br/>tokens + byte spans"]
-    B --> C["Parser<br/>AST"]
-    C --> D["Binder<br/>names + strict types"]
-    D --> E["Planner<br/>heap scan / PK / index"]
+    A["SQL text"] --> B["Lexer<br/>tokens and byte positions"]
+    B --> C["Parser<br/>syntax tree"]
+    C --> D["Binder<br/>names and types"]
+    D --> E["Planner<br/>primary key, index or full scan"]
     E --> F["Executor"]
-    F --> G["Transaction overlay<br/>+ redo WAL"]
-    G --> H["Pager · heap · B+ trees · catalog"]
-    H --> I[(".tinydb + .wal")]
+    F --> G["Pager<br/>pages and write-ahead log"]
+    G --> H[(".tinydb and .wal")]
 ```
 
-The same engine library serves both front doors:
+The command, the local server and Studio all use the same engine. Studio talks only to the server on your computer. The public website is a set of static files and never touches a database.
 
-| Interface | What it is | Where it runs |
-|---|---|---|
-| `tinysql` CLI | interactive shell with transactions | your terminal |
-| `tinysql serve` | authenticated JSON API, loopback only (`127.0.0.1`) | your machine |
-| Studio | Next.js workbench: editor, results, `EXPLAIN` plans, schema | your browser, talking to your local server |
-| Website | static docs and architecture explainers | public, never touches a database |
+## What it supports
 
-## What v0.3 will support
-
-```sql
-CREATE TABLE students (
-  id INTEGER PRIMARY KEY,
-  name TEXT NOT NULL,
-  gpa REAL,
-  active BOOLEAN NOT NULL,
-  year INTEGER
-);
-CREATE INDEX idx_students_year ON students (year);
-
-INSERT INTO students (id, name, gpa, active, year) VALUES (1, 'Alex', 3.85, TRUE, 2026);
-
-SELECT id, name FROM students WHERE gpa >= 3.50 ORDER BY id ASC LIMIT 50;
-SELECT COUNT(*) FROM students WHERE active = TRUE;
-
-BEGIN;
-UPDATE students SET gpa = 3.90 WHERE id = 1;
-ROLLBACK;
-
-EXPLAIN SELECT * FROM students WHERE id = 1;   -- PK LOOKUP students.id = 1
-```
-
-| Included | Deliberately excluded |
+| Included | Left out on purpose |
 |---|---|
-| `INTEGER` (i64), `REAL`, `TEXT`, `BOOLEAN`, `NULL` with three-valued logic | `JOIN`, `GROUP BY`, aggregates beyond `COUNT(*)` |
-| One `INTEGER PRIMARY KEY` per table, B+ tree indexed | `ALTER` / `DROP TABLE`, foreign keys, triggers |
-| One optional secondary `INTEGER` index per table | concurrent writers, MVCC |
-| `WHERE` with `AND` / `OR` / `NOT`, `ORDER BY`, `LIMIT` | `OFFSET` / pagination, cloud hosting |
-| Explicit transactions with rollback, redo WAL, crash recovery | network SQL protocol, accounts |
-| `EXPLAIN` showing the plan the executor actually runs | an optimizer cost model |
+| `INTEGER`, `REAL`, `TEXT`, `BOOLEAN`, and `NULL` with three-valued logic | `JOIN`, `GROUP BY`, aggregates other than `COUNT(*)` |
+| One `INTEGER PRIMARY KEY` per table | `ALTER TABLE`, `DROP TABLE`, foreign keys |
+| One more `INTEGER` index per table | Several writers at once |
+| `WHERE` with `AND`, `OR`, `NOT`, `IS NULL`; `ORDER BY`; `LIMIT` | `OFFSET` |
+| `BEGIN`, `COMMIT`, `ROLLBACK` in the shell | Transactions over HTTP |
+| `EXPLAIN` with the plan that really runs | Statistics and a cost model |
 
-Full grammar and rules: [ADR-02](docs/decisions/ADR-02-sql-tokens-and-semantics.md).
+Limits to know: types are strict, so `gpa >= 3` on a `REAL` column is an error and `gpa >= 3.0` works. An error inside a transaction stops it until `ROLLBACK`. Deleted rows leave their space unused, and a file grows to at most 1 GiB. It runs on macOS with APFS and Linux with ext4.
 
-## Status
+## Why you can check it
 
-| Milestone | Scope | State |
-|---|---|---|
-| **M0** | specifications, ADRs, golden fixtures, CI | 🔵 in progress: all drafts written, awaiting review |
-| M1 | lexer, parser, binder | ⚪ blocked on M0 approval |
-| M2 | in-memory execution | ⚪ |
-| M3 | on-disk pages and catalog | ⚪ |
-| M4 | B+ tree indexes and `EXPLAIN` | ⚪ |
-| M5 | transactions, WAL, crash recovery | ⚪ |
-| M6 | CLI and benchmarks | ⚪ |
-| M7 | local API, Studio, public site | ⚪ |
-| M8 | release | ⚪ |
+- **The bytes are specified.** Pages, tree nodes and log frames are compared with [golden files](crates/tinysql-engine/tests/fixtures/format/) that separate Python programs write.
+- **Every disk operation fails once.** The [recovery tests](crates/tinysql-engine/tests/recovery.rs) break each write and sync in a workload, crash, reopen, and accept only the states that the [failure table](docs/wal-failpoint-matrix.csv) allows.
+- **Unknown is not "rolled back".** If a commit might or might not be saved, TINYSQL says so and stops writing.
+- **Someone else looked.** Separate reviewers tried to break the [recovery code](docs/reviews/ADR-05-code-review.md) and the [HTTP server](docs/reviews/ADR-08-code-review.md). Their findings are published with the fixes. The reviewers were AI model sessions, not people.
 
-Requirements: **1 of 56** required items passes today (CI green on a clean checkout). Live numbers: `python3 scripts/release-gate.py --report`.
+What was tested, and what was not, is in the [status](docs/status.md) and the [requirements table](docs/requirements-matrix.csv). Measured times are in the [benchmarks](docs/benchmarks.md).
 
-## What exists today
-
-| Artifact | Where |
-|---|---|
-| 12 architecture decision records | [`docs/decisions/`](docs/decisions/) |
-| SQL golden tests: 39 lexer, 44 parser, 7 limit, 7 semantic scripts | [`crates/tinysql-engine/tests/fixtures/sql/`](crates/tinysql-engine/tests/fixtures/sql/) |
-| Byte-exact page, B+ node and WAL samples | [`crates/tinysql-engine/tests/fixtures/format/`](crates/tinysql-engine/tests/fixtures/format/) |
-| Crash and failure matrix (39 points) | [`docs/wal-failpoint-matrix.csv`](docs/wal-failpoint-matrix.csv) |
-| Local API spec, OpenAPI 3.1 + 32 examples | [`docs/api/`](docs/api/) |
-| Threat model | [`docs/security.md`](docs/security.md) |
-| Design system, wireframes for all 18 routes, motion plan | [`docs/design/`](docs/design/) |
-| Requirements matrix | [`docs/requirements-matrix.csv`](docs/requirements-matrix.csv) |
-| Rust workspace skeleton | [`crates/`](crates/) |
-
-## Run the checks
-
-Requires Rust (the pinned 1.100.0 installs automatically through `rustup`), Python 3 with `PyYAML` and `jsonschema`, and Node.js.
-
-```bash
-git clone https://github.com/Sendiw14/TinySQL.git
-cd TinySQL
-cargo test --workspace --all-targets
-python3 scripts/fixtures/run.py check
-python3 scripts/check-api-fixtures.py
-```
-
-Every check and what it proves: [`docs/testing.md`](docs/testing.md).
-
-## Repository layout
+## Find your way around
 
 ```text
-crates/
-  tinysql-engine/     the only home of SQL behavior
-  tinysql-cli/        thin terminal adapter
-  tinysql-server/     thin loopback HTTP adapter
-docs/
-  decisions/          ADR-01 … ADR-12
-  api/                openapi.yaml + golden JSON examples
-  design/             tokens, wireframes, motion
-  implementation/     canonical specification
-scripts/              fixture generators and project checks
+crates/tinysql-engine   all SQL behavior and storage
+crates/tinysql-cli      the tinysql command
+crates/tinysql-server   the local HTTP server
+apps/studio             the browser workbench
+apps/site               the public website and user documentation
+packages/ui             styles and parts that both apps share
+docs                    decisions, formats, API, reviews and evidence
+scripts                 golden file programs and project checks
 ```
 
-`apps/site` and `apps/studio` arrive in M7.
-
-## Principles
-
-1. **Correctness before features.** A milestone ships only when its tests pass; website polish is cut before durability work is.
-2. **Honest limits.** Unsupported SQL fails with a clear error and a suggestion, never a silent guess.
-3. **Uncertain is not rolled back.** If a commit's outcome can't be known, TINYSQL says so and stops writing.
-4. **Local by default.** The API binds to `127.0.0.1` only and requires a token; the public website never talks to it.
-
-## Contributing
-
-The project is in design review. Read the [specification](docs/implementation/master-prompt.md) and the [ADRs](docs/decisions/) first; open an issue to discuss a change before sending code.
+Start with the [documentation index](docs/README.md) or the [decision records](docs/decisions/README.md). To change something, read [CONTRIBUTING.md](CONTRIBUTING.md). For a security problem, read [SECURITY.md](SECURITY.md).
 
 ## License
 
