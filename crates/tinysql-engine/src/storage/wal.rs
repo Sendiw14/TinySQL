@@ -179,10 +179,12 @@ pub fn scan(wal: &[u8], page0: &Page, superblock: Option<&Superblock>) -> Result
     if !crc_ok || !head.starts_with(MAGIC) {
         return Err(corrupt("the WAL header is damaged"));
     }
-    if array(head, 8) != Some(VERSION.to_le_bytes())
-        || array(head, 10) != Some((PAGE_SIZE as u16).to_le_bytes())
-    {
-        return Err(DbError::new(ErrorCode::FormatVersion, "unsupported WAL version or page size"));
+    if array(head, 8) != Some(VERSION.to_le_bytes()) {
+        return Err(DbError::new(ErrorCode::FormatVersion, "unsupported WAL version"));
+    }
+    let reserved_is_zero = array(head, 12) == Some([0; 4]) && array(head, 48) == Some([0; 12]);
+    if array(head, 10) != Some((PAGE_SIZE as u16).to_le_bytes()) || !reserved_is_zero {
+        return Err(corrupt("the WAL header has invalid fields"));
     }
     let uuid = head.get(16..32).unwrap_or_default();
     if uuid != page0.slice(16, 32) {

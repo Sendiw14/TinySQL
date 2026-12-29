@@ -2,7 +2,7 @@
 #![allow(clippy::arithmetic_side_effects)]
 
 use std::fs;
-use std::os::unix::fs::symlink;
+use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::PathBuf;
 use tinysql_engine::storage::files::random;
 use tinysql_engine::{Database, ErrorCode, Outcome, Value};
@@ -107,7 +107,24 @@ fn unusual_paths_are_refused() {
     symlink(dir.path("elsewhere"), dir.path("a.tinydb.wal")).unwrap();
     assert_eq!(open_error(&path), ErrorCode::UnsupportedPath);
     fs::remove_file(dir.path("a.tinydb.wal")).unwrap();
+    fs::write(dir.path("elsewhere"), b"not a WAL").unwrap();
+    fs::hard_link(dir.path("elsewhere"), dir.path("a.tinydb.wal")).unwrap();
+    assert_eq!(open_error(&path), ErrorCode::UnsupportedPath);
+    assert_eq!(fs::read(dir.path("elsewhere")).unwrap(), b"not a WAL");
+    fs::remove_file(dir.path("a.tinydb.wal")).unwrap();
     Database::open(&path, false).unwrap();
+}
+
+/// The WAL holds page images, so it must not be easier to read than the database.
+#[test]
+fn wal_has_the_permissions_of_the_database() {
+    let dir = TempDir::new();
+    let path = dir.path("a.tinydb");
+    let mut db = Database::create(&path, false).unwrap();
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).unwrap();
+    db.execute(b"CREATE TABLE t (id INTEGER PRIMARY KEY)").unwrap();
+    let mode = fs::metadata(dir.path("a.tinydb.wal")).unwrap().permissions().mode();
+    assert_eq!(mode & 0o777, 0o600);
 }
 
 #[test]

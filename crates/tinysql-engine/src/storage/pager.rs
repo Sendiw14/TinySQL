@@ -43,7 +43,8 @@ pub struct Pager {
     overlay: BTreeMap<u32, Arc<Page>>,
     /// Page count including pages allocated by the current transaction.
     next_page_id: u32,
-    dir_synced: bool,
+    /// The WAL exists and is empty on the disk itself, not only in the OS cache.
+    wal_ready: bool,
     health: Health,
 }
 
@@ -87,7 +88,14 @@ fn recover(files: &mut dyn Files) -> Result<Superblock> {
         files.read_at(Target::Wal, 0, &mut bytes)?;
     }
     let scan = wal::scan(&bytes, &page0, current.as_ref().ok())?;
-    if !scan.complete.is_empty() {
+    let wrong_length = || DbError::corrupt("the database file has the wrong length");
+    if let Some((_, page0)) = scan.complete.last().and_then(|t| t.images.last()) {
+        // Checked before anything is written, so that a wrong WAL cannot damage the database.
+        let images = scan.complete.iter().flat_map(|t| &t.images);
+        let written = images.map(|(id, _)| offset(id.saturating_add(1))).max().unwrap_or(0);
+        if files.len(Target::Db)?.max(written) != offset(Superblock::decode(page0)?.next_page_id) {
+            return Err(wrong_length());
+        }
         // The bytes may exist only in the OS cache after a failed sync. Make them durable before overwriting
         // the database, or a second crash could lose both the old and the new state.
         files.write_at(Target::Wal, 0, bytes.get(..scan.end).unwrap_or_default())?;
@@ -99,7 +107,7 @@ fn recover(files: &mut dyn Files) -> Result<Superblock> {
     }
     let superblock = Superblock::decode(&read_page0(files)?)?;
     if files.len(Target::Db)? != offset(superblock.next_page_id) {
-        return Err(DbError::corrupt("the database file has the wrong length"));
+        return Err(wrong_length());
     }
     Ok(superblock)
 }
@@ -115,7 +123,7 @@ impl Pager {
             cache: RefCell::default(),
             pinned: HashMap::new(),
             overlay: BTreeMap::new(),
-            dir_synced: false,
+            wal_ready: false,
             health: Health::Ok,
         })
     }
@@ -256,13 +264,15 @@ impl Pager {
         use LogFailure::{Broken, NotCommitted, Uncertain};
         let files = self.files.as_mut();
         files.create_wal().map_err(NotCommitted)?;
-        if !self.dir_synced {
+        if !self.wal_ready {
             files.sync_dir().map_err(Broken)?;
-            self.dir_synced = true;
         }
-        if files.len(Target::Wal).map_err(NotCommitted)? > 0 {
+        // An empty WAL may still have its old length on the disk if an earlier process died before the sync.
+        // A new header next to old frames would look like damage.
+        if !self.wal_ready || files.len(Target::Wal).map_err(NotCommitted)? > 0 {
             files.set_len(Target::Wal, 0).map_err(Broken)?;
             files.sync(Target::Wal).map_err(Broken)?;
+            self.wal_ready = true;
         }
         let salt = u64::from_le_bytes(random().map_err(NotCommitted)?);
         let mut end = 0u64;

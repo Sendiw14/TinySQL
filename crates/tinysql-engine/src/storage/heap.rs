@@ -132,6 +132,10 @@ pub fn load_catalog(p: &Pager) -> Result<Catalog> {
         let page = page?;
         for slot in 0..page.count() {
             if let Some(record) = page.record(slot) {
+                // Checked here, because a damaged chain can repeat a page until memory runs out.
+                if tables.len() >= MAX_TABLES {
+                    return Err(DbError::corrupt("the catalog has too many tables"));
+                }
                 tables.push(Arc::new(Table::decode(record, Locator { page: page.id(), slot })?));
             }
         }
@@ -142,8 +146,8 @@ pub fn load_catalog(p: &Pager) -> Result<Catalog> {
     let index_names: HashSet<&str> = indexes.iter().map(|i| i.name.as_str()).collect();
     let unique =
         ids.len() == tables.len() && names.len() == tables.len() && index_names.len() == indexes.len();
-    if !unique || tables.len() > MAX_TABLES {
-        return Err(DbError::corrupt("catalog tables are not unique or too many"));
+    if !unique {
+        return Err(DbError::corrupt("catalog tables are not unique"));
     }
     for t in &tables {
         for id in [t.heap_first, t.heap_last] {

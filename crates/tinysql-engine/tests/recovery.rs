@@ -1,15 +1,16 @@
 //! M5 gate: WAL bytes, and an error or crash at every file operation of a workload (ADR-05,
 //! `docs/wal-failpoint-matrix.csv`).
 //!
-//! `Disk` models two layers per file: what the program reads back and what is durable. This is a model, not a
-//! real power cut.
+//! `Disk` models two layers per file: what the program reads back and what is durable. Unsynced writes, lengths
+//! and directory entries can be lost, and sectors can tear. This is a model, not a real power cut.
 #![allow(clippy::arithmetic_side_effects)]
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{self, ErrorKind};
 use std::sync::{Arc, Mutex};
+use tinysql_engine::storage::crc32c::crc32c;
 use tinysql_engine::storage::files::{Files, MemoryFiles, Target};
-use tinysql_engine::storage::page::{PAGE_SIZE, Page, Superblock};
+use tinysql_engine::storage::page::{PAGE_SIZE, Page, PageType, Superblock};
 use tinysql_engine::storage::pager::genesis;
 use tinysql_engine::storage::wal;
 use tinysql_engine::{Database, ErrorCode, Health, Outcome, Value};
@@ -24,7 +25,7 @@ const SECTOR: usize = 512;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Fault {
-    /// The operation fails with an I/O error and has no effect.
+    /// The operation fails with an I/O error. It has its full effect or none.
     Error,
     /// Half of a write is stored, then the disk is full.
     Short,
@@ -71,6 +72,38 @@ impl File {
             }
         }
     }
+
+    /// Power loss or a failed sync: the new length and each sector are stored completely, in part or not at all.
+    fn flush_some(&mut self, mut seed: u64) {
+        let mut random = |below: usize| {
+            xorshift(&mut seed);
+            (seed >> 8) as usize % below
+        };
+        if random(2) == 0 {
+            self.durable.resize(self.cache.len(), 0);
+        }
+        for sector in std::mem::take(&mut self.dirty) {
+            let start = sector * SECTOR;
+            let end = (start + SECTOR).min(self.cache.len()).min(self.durable.len());
+            if start >= end {
+                continue;
+            }
+            let stored = match random(4) {
+                0 => 0,
+                1 => end - start,
+                2 => random(end - start),
+                // Tears inside a header or a small frame are rare otherwise.
+                _ => random((end - start).min(64)),
+            };
+            self.durable[start..start + stored].copy_from_slice(&self.cache[start..start + stored]);
+        }
+    }
+}
+
+fn xorshift(state: &mut u64) {
+    *state ^= *state << 13;
+    *state ^= *state >> 7;
+    *state ^= *state << 17;
 }
 
 struct Disk {
@@ -83,6 +116,8 @@ struct Disk {
     fired: Vec<String>,
     dead: bool,
     rng: u64,
+    /// The directory entry of the WAL is durable.
+    wal_linked: bool,
 }
 
 impl Disk {
@@ -96,14 +131,18 @@ impl Disk {
             fired: Vec::new(),
             dead: false,
             rng: seed | 1,
+            wal_linked: false,
         }
     }
 
     fn coin(&mut self) -> bool {
-        self.rng ^= self.rng << 13;
-        self.rng ^= self.rng >> 7;
-        self.rng ^= self.rng << 17;
+        xorshift(&mut self.rng);
         self.rng & 0x100 != 0
+    }
+
+    fn seed(&mut self) -> u64 {
+        xorshift(&mut self.rng);
+        self.rng.wrapping_mul(0x2545_F491_4F6C_DD1D) | 1
     }
 
     fn file(&mut self, target: Target) -> &mut File {
@@ -125,10 +164,16 @@ impl Disk {
             self.fired.push(format!("{name}:{fault:?}"));
         }
         self.log.push(name);
+        let whole = fault == Some(Fault::Error) && self.coin();
         let file = self.file(target);
         match fault {
             None => apply(file, false),
-            Some(Fault::Error) => return Err(io::Error::other("injected")),
+            Some(Fault::Error) => {
+                if whole {
+                    apply(file, false);
+                }
+                return Err(io::Error::other("injected"));
+            }
             Some(Fault::Short) => {
                 apply(file, true);
                 return Err(ErrorKind::StorageFull.into());
@@ -146,19 +191,21 @@ impl Disk {
         if self.dead { Err(killed()) } else { Ok(()) }
     }
 
-    /// The process is gone. With `lossy`, unsynced sectors reach the disk or not at random, and everything else
-    /// is lost. Without it, the OS cache survives.
+    /// The process is gone. With `lossy`, half of the time the power fails too, and unsynced changes reach the
+    /// disk or not at random. Otherwise the OS cache survives, so a later power failure can still lose them.
     fn restart(&mut self, lossy: bool) {
         self.dead = false;
-        if !lossy {
+        if !lossy || self.coin() {
             return;
         }
         for target in [Target::Db, Target::Wal] {
-            let keep: Vec<bool> = (0..self.file(target).dirty.len()).map(|_| self.coin()).collect();
-            let mut keep = keep.into_iter();
+            let seed = self.seed();
             let file = self.file(target);
-            file.flush(|| keep.next().unwrap());
+            file.flush_some(seed);
             file.cache = file.durable.clone();
+        }
+        if !self.wal_linked && self.coin() {
+            self.wal = File::default();
         }
     }
 }
@@ -202,8 +249,8 @@ impl Files for Shared {
             f.flush(|| !half || *keep.next().unwrap());
         });
         if result.is_err() && !disk.dead {
-            let mut keep = keep.into_iter();
-            disk.file(target).flush(|| keep.next().unwrap());
+            let seed = disk.seed();
+            disk.file(target).flush_some(seed);
         }
         result
     }
@@ -213,7 +260,10 @@ impl Files for Shared {
     }
 
     fn sync_dir(&mut self) -> io::Result<()> {
-        self.0.lock().unwrap().step("sync_dir".into(), Target::Wal, |_, _| ())
+        let mut disk = self.0.lock().unwrap();
+        let result = disk.step("sync_dir".into(), Target::Wal, |_, _| ());
+        disk.wal_linked |= result.is_ok();
+        result
     }
 }
 
@@ -296,7 +346,10 @@ fn run(plan: &[(usize, Fault)], lossy: bool, seed: u64, states: &[View]) -> Resu
     let last_fault = plan.iter().map(|(at, _)| *at).max().unwrap_or(usize::MAX);
     while done < WORK.len() {
         attempts += 1;
-        let faults_over = disk.0.lock().unwrap().ops > last_fault;
+        let (faults_over, fired) = {
+            let disk = disk.0.lock().unwrap();
+            (disk.ops > last_fault, disk.fired.len())
+        };
         if attempts > WORK.len() + 4 {
             return Err("no progress".into());
         }
@@ -328,6 +381,11 @@ fn run(plan: &[(usize, Fault)], lossy: bool, seed: u64, states: &[View]) -> Resu
                     ErrorCode::CommitOutcomeUncertain if reopen_needed => {}
                     ErrorCode::Io | ErrorCode::NoSpace => {}
                     code => return Err(format!("unexpected error {code:?}")),
+                }
+                // After a failed sync or a failed emptying of the WAL, its content on the disk is unknown.
+                let must_stop = |f: &String| f.starts_with("sync") || f.starts_with("set_len");
+                if !reopen_needed && disk.0.lock().unwrap().fired[fired..].iter().any(must_stop) {
+                    return Err("still usable after a failed sync".into());
                 }
                 if reopen_needed {
                     let next = db.execute(b"SELECT * FROM t").unwrap_err().code;
@@ -411,7 +469,7 @@ fn one_fault_at_every_operation() {
         assert!(operations.iter().any(|o| o == kind), "the workload never does {kind}");
     }
     let plans = (0..operations.len()).flat_map(|at| FAULTS.map(|f| vec![(at, f)])).collect();
-    sweep(plans, 0..8);
+    sweep(plans, 0..16);
 }
 
 /// FP-30 to FP-32 and FP-44 to FP-46: a second fault while recovering from, or continuing after, the first.
@@ -425,7 +483,7 @@ fn a_second_fault_during_recovery() {
             }
         }
     }
-    sweep(plans, 0..1);
+    sweep(plans, 0..2);
 }
 
 // ---------- WAL bytes ----------
@@ -534,6 +592,86 @@ fn foreign_old_and_damaged_files_are_refused() {
     refuse(&[&base[..], &[0; 10]].concat(), &[], ErrorCode::CorruptFile, "database with extra bytes");
     refuse(&base[..100], &[], ErrorCode::CorruptFile, "tiny database");
     refuse(&[], &[], ErrorCode::CorruptFile, "empty database");
+
+    let mut newer = base.clone();
+    newer[8] = 9;
+    refuse(&newer, &wal, ErrorCode::FormatVersion, "database of a newer version");
+    let huge = [wal.clone(), vec![0; 64 << 20]].concat();
+    refuse(&base, &huge, ErrorCode::CorruptWal, "WAL larger than the limit");
+    for (at, code) in [
+        (8, ErrorCode::FormatVersion),
+        (10, ErrorCode::CorruptWal),
+        (12, ErrorCode::CorruptWal),
+        (59, ErrorCode::CorruptWal),
+    ] {
+        let mut header = wal[..60].to_vec();
+        header[at] ^= 4;
+        let crc = crc32c(&[&header]).to_le_bytes();
+        refuse(&base, &[&header, &crc[..], &wal[64..]].concat(), code, "WAL header field");
+    }
+}
+
+/// Transactions with valid checksums but wrong content.
+#[test]
+fn wrong_wal_content_never_reaches_the_database() {
+    let (base, replayed) = (fixture("wal_base_txid2.tinydb"), fixture("wal_one_txn_replayed.tinydb"));
+    let after = superblock(&replayed).1.unwrap();
+    let mut heap = Page::zeroed();
+    heap.bytes_mut().copy_from_slice(&replayed[2 * PAGE_SIZE..][..PAGE_SIZE]);
+    let open = |images: &[(u32, Page)]| {
+        let mut writer = wal::Writer::new(3, 5);
+        let mut bytes = [wal::header(&after.uuid, 2, 5), writer.begin()].concat();
+        images.iter().for_each(|(id, page)| bytes.extend(writer.image(*id, page)));
+        bytes.extend(writer.commit());
+        let (disk, opened) = open_files(base.clone(), bytes.clone());
+        assert!(opened.is_ok() || read_all(&disk, Target::Wal) == bytes, "a refused WAL must be kept");
+        (opened.map(|_| ()), read_all(&disk, Target::Db) == base)
+    };
+    let page0 = |edit: &dyn Fn(&mut Superblock)| {
+        let mut sb = after;
+        edit(&mut sb);
+        (0, sb.encode())
+    };
+    let same = page0(&|_| ());
+    let mut old = heap.clone();
+    old.seal(2);
+    assert_eq!(open(&[(2, heap.clone()), same.clone()]), (Ok(()), false));
+    for (images, why) in [
+        (vec![(2, heap.clone())], "no page 0"),
+        (vec![same.clone(), (2, heap.clone())], "page 0 is not last"),
+        (vec![(2, old), same.clone()], "page of another transaction"),
+        (vec![(3, heap.clone()), same.clone()], "page ID differs from the page"),
+        (vec![(2, heap.clone()), page0(&|s| s.next_page_id = 2)], "page beyond the end"),
+        (vec![(2, heap.clone()), page0(&|s| s.last_txid = 4)], "wrong transaction in page 0"),
+        (vec![(2, heap.clone()), page0(&|s| s.uuid[0] ^= 1)], "another database in page 0"),
+    ] {
+        assert_eq!(open(&images), (Err(ErrorCode::CorruptWal), true), "{why}");
+    }
+    let longer = [(2, heap), page0(&|s| s.next_page_id += 1)];
+    assert_eq!(open(&longer), (Err(ErrorCode::CorruptFile), true), "wrong page count");
+    // This damage shows only after the replay. The WAL is kept until the catalog is validated.
+    let mut catalog = Page::new(PageType::Heap, 1, [0; 8]);
+    catalog.seal(3);
+    assert_eq!(open(&[(1, catalog), same]), (Err(ErrorCode::CorruptFile), false));
+}
+
+/// A catalog page that links to itself must not be read until memory runs out.
+#[test]
+fn a_catalog_loop_is_refused_early() {
+    let disk = Shared(Arc::new(Mutex::new(Disk::new(genesis([1; 16]), 1))));
+    let mut db = Database::from_files(Box::new(disk.clone())).unwrap();
+    db.execute(b"CREATE TABLE t (id INTEGER PRIMARY KEY)").unwrap();
+    let mut bytes = read_all(&disk, Target::Db);
+    let mut sb = superblock(&bytes).1.unwrap();
+    sb.next_page_id = 262_144;
+    bytes[..PAGE_SIZE].copy_from_slice(sb.encode().bytes());
+    let mut catalog = Page::zeroed();
+    catalog.bytes_mut().copy_from_slice(&bytes[PAGE_SIZE..2 * PAGE_SIZE]);
+    catalog.bytes_mut()[24..28].copy_from_slice(&1u32.to_le_bytes());
+    catalog.seal(1);
+    bytes[PAGE_SIZE..2 * PAGE_SIZE].copy_from_slice(catalog.bytes());
+    let e = Database::from_files(Box::new(FullDisk(MemoryFiles::new(bytes, Vec::new())))).err().unwrap();
+    assert_eq!((e.code, e.message.contains("too many tables")), (ErrorCode::CorruptFile, true), "{e:?}");
 }
 
 /// Every damaged or truncated WAL gives an error, the old state or the new state. Never anything else.

@@ -5,7 +5,7 @@
 use crate::error::{DbError, ErrorCode, Result};
 use std::fs::{self, File, OpenOptions, TryLockError};
 use std::io::{self, Read, Write};
-use std::os::unix::fs::{FileExt, MetadataExt};
+use std::os::unix::fs::{FileExt, MetadataExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
@@ -218,7 +218,13 @@ impl DiskFiles {
         let wal_path = wal_path(path);
         let wal = match entry(&wal_path)? {
             None => None,
-            Some(m) if m.is_file() => Some(OpenOptions::new().read(true).write(true).open(&wal_path)?),
+            Some(m) if m.is_file() => {
+                let wal = OpenOptions::new().read(true).write(true).open(&wal_path)?;
+                if wal.metadata()?.nlink() > 1 {
+                    return Err(unsupported("the WAL file has more than one hard link"));
+                }
+                Some(wal)
+            }
             Some(_) => return Err(unsupported("the WAL path is not a regular file (symlinks are refused)")),
         };
         Ok(DiskFiles { db, wal, wal_path, dir: parent(path).to_owned() })
@@ -258,8 +264,11 @@ impl Files for DiskFiles {
 
     fn create_wal(&mut self) -> io::Result<()> {
         if self.wal.is_none() {
-            let wal = OpenOptions::new().read(true).write(true).create_new(true).open(&self.wal_path)?;
-            self.wal = Some(wal);
+            // The WAL holds the same data, so nobody may read it who cannot read the database.
+            let mode = self.db.metadata()?.mode() & 0o777;
+            let mut options = OpenOptions::new();
+            options.read(true).write(true).create_new(true).mode(mode);
+            self.wal = Some(options.open(&self.wal_path)?);
         }
         Ok(())
     }
