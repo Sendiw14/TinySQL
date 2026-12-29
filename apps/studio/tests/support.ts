@@ -8,6 +8,11 @@ import { test as base, expect, type Page } from "@playwright/test";
 const target = join(import.meta.dirname, "../../../target/debug");
 const tinysql = join(target, "tinysql");
 
+/** Set STUDIO_PORT if another program uses the default port. */
+export const STUDIO_PORT = process.env.STUDIO_PORT ?? "3100";
+const origin = `http://127.0.0.1:${STUDIO_PORT}`;
+const otherPort = STUDIO_PORT !== "3100";
+
 export const STUDENTS = `
 CREATE TABLE students (id INTEGER PRIMARY KEY, name TEXT NOT NULL, gpa REAL, active BOOLEAN NOT NULL, year INTEGER);
 CREATE INDEX by_year ON students (year);
@@ -25,7 +30,8 @@ export class Server {
   constructor(readonly file: string) {}
 
   async start(port = 0) {
-    this.process = spawn(tinysql, ["serve", this.file, "--port", String(port)], {
+    const origins = otherPort ? ["--studio-origin", origin] : [];
+    this.process = spawn(tinysql, ["serve", this.file, "--port", String(port), ...origins], {
       stdio: ["ignore", "pipe", "ignore"],
     });
     for await (const line of createInterface({ input: this.process.stdout as NodeJS.ReadableStream })) {
@@ -54,7 +60,9 @@ export class FailpointServer {
   token = "";
 
   constructor() {
-    this.process = spawn(join(target, "examples/failpoint_server"), { stdio: ["pipe", "pipe", "ignore"] });
+    this.process = spawn(join(target, "examples/failpoint_server"), otherPort ? [origin] : [], {
+      stdio: ["pipe", "pipe", "ignore"],
+    });
   }
 
   async start() {

@@ -1,0 +1,20 @@
+table students created
+1 row changed
+1 row changed
+1 row changed
+name  |  gpa
+------+-----
+Amara | 3.85
+Bjorn |  3.1
+(2 rows)
+count
+-----
+    3
+(1 row)
+transaction started
+1 row changed
+transaction rolled back
+index by_year created
+INDEX LOOKUP students.year = 2026
+FILTER active = TRUE
+PROJECT name

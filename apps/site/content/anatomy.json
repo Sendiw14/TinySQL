@@ -1,0 +1,240 @@
+{
+  "commit": {
+    "bytes": {
+      "begin": 20,
+      "commit": 28,
+      "header": 64,
+      "image": 4120
+    },
+    "images": [
+      {
+        "kind": "heap",
+        "page": 2
+      },
+      {
+        "kind": "primary key index",
+        "page": 3
+      },
+      {
+        "kind": "secondary index",
+        "page": 4
+      },
+      {
+        "kind": "superblock",
+        "page": 0
+      }
+    ],
+    "sql": "INSERT INTO students (id, name, year) VALUES (24, 'Yara', 2027)"
+  },
+  "heap": {
+    "freeEnd": 3463,
+    "freeStart": 128,
+    "page": 2,
+    "slot": 6,
+    "slots": [
+      {
+        "length": 27,
+        "offset": 4069
+      },
+      {
+        "length": 27,
+        "offset": 4042
+      },
+      {
+        "length": 27,
+        "offset": 4015
+      },
+      {
+        "length": 27,
+        "offset": 3988
+      },
+      {
+        "length": 27,
+        "offset": 3961
+      },
+      {
+        "length": 27,
+        "offset": 3934
+      },
+      {
+        "length": 27,
+        "offset": 3907
+      },
+      {
+        "length": 26,
+        "offset": 3881
+      },
+      {
+        "length": 25,
+        "offset": 3856
+      },
+      {
+        "length": 26,
+        "offset": 3830
+      },
+      {
+        "length": 26,
+        "offset": 3804
+      },
+      {
+        "length": 26,
+        "offset": 3778
+      },
+      {
+        "length": 26,
+        "offset": 3752
+      },
+      {
+        "length": 26,
+        "offset": 3726
+      },
+      {
+        "length": 26,
+        "offset": 3700
+      },
+      {
+        "length": 27,
+        "offset": 3673
+      },
+      {
+        "length": 27,
+        "offset": 3646
+      },
+      {
+        "length": 26,
+        "offset": 3620
+      },
+      {
+        "length": 26,
+        "offset": 3594
+      },
+      {
+        "length": 27,
+        "offset": 3567
+      },
+      {
+        "length": 25,
+        "offset": 3542
+      },
+      {
+        "length": 27,
+        "offset": 3515
+      },
+      {
+        "length": 26,
+        "offset": 3489
+      },
+      {
+        "length": 26,
+        "offset": 3463
+      }
+    ]
+  },
+  "index": {
+    "entries": 24,
+    "page": 3
+  },
+  "plan": "PK LOOKUP students.id = 7\nPROJECT name",
+  "record": {
+    "columns": "03 00",
+    "id": "07 00 00 00 00 00 00 00",
+    "name": "47 6f 72 61 6e",
+    "nameLength": "05 00",
+    "nulls": "00",
+    "version": "01",
+    "year": "ea 07 00 00 00 00 00 00"
+  },
+  "result": "Goran",
+  "sql": "SELECT name FROM students WHERE id = 7;",
+  "table": {
+    "rows": 24,
+    "sql": "CREATE TABLE students (id INTEGER PRIMARY KEY, name TEXT NOT NULL, year INTEGER);\nCREATE INDEX by_year ON students (year);"
+  },
+  "tokens": [
+    {
+      "end": 6,
+      "kind": "keyword",
+      "start": 0,
+      "text": "SELECT"
+    },
+    {
+      "end": 11,
+      "kind": "name",
+      "start": 7,
+      "text": "name"
+    },
+    {
+      "end": 16,
+      "kind": "keyword",
+      "start": 12,
+      "text": "FROM"
+    },
+    {
+      "end": 25,
+      "kind": "name",
+      "start": 17,
+      "text": "students"
+    },
+    {
+      "end": 31,
+      "kind": "keyword",
+      "start": 26,
+      "text": "WHERE"
+    },
+    {
+      "end": 34,
+      "kind": "name",
+      "start": 32,
+      "text": "id"
+    },
+    {
+      "end": 36,
+      "kind": "symbol",
+      "start": 35,
+      "text": "="
+    },
+    {
+      "end": 38,
+      "kind": "number",
+      "start": 37,
+      "text": "7"
+    },
+    {
+      "end": 39,
+      "kind": "symbol",
+      "start": 38,
+      "text": ";"
+    }
+  ],
+  "trees": [
+    {
+      "leaves": [
+        {
+          "entries": 270,
+          "first": 1,
+          "last": 270
+        }
+      ],
+      "rows": 270,
+      "separators": []
+    },
+    {
+      "leaves": [
+        {
+          "entries": 135,
+          "first": 1,
+          "last": 135
+        },
+        {
+          "entries": 136,
+          "first": 136,
+          "last": 271
+        }
+      ],
+      "rows": 271,
+      "separators": [
+        136
+      ]
+    }
+  ]
+}
