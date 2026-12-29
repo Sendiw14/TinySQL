@@ -11,3 +11,7 @@
 .claude/settings.local.json
 !crates/tinysql-engine/tests/fixtures/**/*.tinydb
 !crates/tinysql-engine/tests/fixtures/**/*.wal
+**/test-results/
+**/playwright-report/
+**/next-env.d.ts
+**/tsconfig.tsbuildinfo

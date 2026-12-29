@@ -51,11 +51,24 @@ fn next_statement(buffer: &[u8]) -> Next {
     }
 }
 
+/// Control characters, and the marks that reorder the text around them.
+fn controls_terminal(c: char) -> bool {
+    c.is_control() || matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+}
+
 /// Text from the database must not control the terminal.
 fn printable(text: &str) -> String {
     text.chars()
-        .map(|c| if c.is_control() { c.escape_default().to_string() } else { c.to_string() })
+        .map(|c| if controls_terminal(c) { c.escape_default().to_string() } else { c.to_string() })
         .collect()
+}
+
+/// The same for JSON, where these characters can only be inside strings.
+fn printable_json(json: &str) -> String {
+    let escape = |c: char| {
+        if controls_terminal(c) { format!("\\u{:04x}", u32::from(c)) } else { c.to_string() }
+    };
+    json.chars().map(escape).collect()
 }
 
 fn cell(value: &Value) -> String {
@@ -103,7 +116,7 @@ fn render(outcome: &Outcome) -> String {
         }
         Outcome::TableCreated(name) => format!("table {name} created\n"),
         Outcome::IndexCreated(name) => format!("index {name} created\n"),
-        Outcome::Plan(plan) => plan.text() + "\n",
+        Outcome::Plan(plan) => plan.text().lines().map(|l| printable(l) + "\n").collect(),
         Outcome::Begun => "transaction started\n".into(),
         Outcome::Committed => "transaction committed\n".into(),
         Outcome::RolledBack => "transaction rolled back\n".into(),
@@ -147,8 +160,7 @@ impl Shell {
         let mut out = io::stdout().lock();
         let ok = match &result {
             Ok(outcome) if self.json => {
-                serde_json::to_writer(&mut out, &ResultJson(outcome))?;
-                out.write_all(b"\n")?;
+                writeln!(out, "{}", printable_json(&serde_json::to_string(&ResultJson(outcome))?))?;
                 true
             }
             Ok(outcome) => {
@@ -156,7 +168,8 @@ impl Shell {
                 true
             }
             Err(e) if self.json => {
-                eprintln!("{}", serde_json::json!({"error": ApiError::from(e.clone()).to_json()}));
+                let error = serde_json::json!({"error": ApiError::from(e.clone()).to_json()});
+                eprintln!("{}", printable_json(&error.to_string()));
                 false
             }
             Err(e) => {

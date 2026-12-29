@@ -274,10 +274,10 @@ fn api_goldens() {
             ("cache-control", "no-store"),
             ("x-content-type-options", "nosniff"),
             ("referrer-policy", "no-referrer"),
+            ("content-security-policy", "default-src 'none'; frame-ancestors 'none'"),
         ] {
             assert_eq!(reply.headers.get(header).map(String::as_str), Some(value), "{name}: {header}");
         }
-        assert!(reply.headers["content-security-policy"].contains("default-src 'none'"), "{name}");
         server.switch.set(Mode::Normal);
         waiting.into_iter().for_each(|w| assert_eq!(w.join().unwrap(), 200, "{name}"));
     }
@@ -338,8 +338,9 @@ fn hostile_requests_are_refused() {
     // Token.
     let short = format!("Bearer {}", &server.token[1..]);
     let long = format!("Bearer {}x", server.token);
+    let prefix = format!("Bearer {}", &server.token[..42]);
     let basic = format!("Basic {}", server.token);
-    for value in ["", "Bearer", "Bearer ", "Bearer x", &short, &long, &basic, &server.token] {
+    for value in ["", "Bearer", "Bearer ", "Bearer x", &short, &prefix, &long, &basic, &server.token] {
         is(health(&[HOST, ("Authorization", value)]), 401, "HTTP_UNAUTHORIZED", value);
     }
     is(health(&[HOST, AUTH, AUTH]), 401, "HTTP_UNAUTHORIZED", "two tokens");
@@ -351,6 +352,9 @@ fn hostile_requests_are_refused() {
     {
         assert_eq!(server.request(method, path, &[HOST], b"").status, 401, "{method} {path}");
     }
+    let preflight = [HOST, good, ("Access-Control-Request-Method", "GET")];
+    assert_eq!(server.request("OPTIONS", "/v1/health", &preflight, b"").status, 204);
+    assert_eq!(server.request("OPTIONS", "/nothing", &preflight, b"").status, 401);
     assert_eq!(server.request("GET", "/nothing", &[HOST, AUTH], b"").code(), "HTTP_NOT_FOUND");
     assert_eq!(server.request("GET", "/v1/health/", &[HOST, AUTH], b"").code(), "HTTP_NOT_FOUND");
     let wrong = server.request("GET", "/v1/query", &[HOST, AUTH], b"");
@@ -436,7 +440,9 @@ fn cancelled_requests_never_run() {
     assert_eq!(server.request("GET", "/v1/health", &[HOST, AUTH], b"").status, 200);
     assert!(before.elapsed() < Duration::from_secs(1));
     let statuses: Vec<u16> = std::thread::scope(|_| {
-        sleep(Duration::from_millis(5500));
+        sleep(Duration::from_millis(4500));
+        assert!(waiting.iter().all(|w| !w.is_finished()), "a request may wait 5 s");
+        sleep(Duration::from_millis(1000));
         server.switch.set(Mode::Normal);
         waiting.into_iter().map(|w| w.join().unwrap()).collect()
     });
@@ -456,6 +462,8 @@ fn cancelled_requests_never_run() {
     server.switch.set(Mode::Normal);
     running.join().unwrap();
     assert_eq!(server.count("t"), "2");
+    let cancelled = |l: &String| l.contains("status=499 code=CANCELLED commit_outcome=not_committed");
+    assert_eq!(server.log.lock().unwrap().iter().filter(|l| cancelled(l)).count(), 1);
     // A client that disconnects after the statement started: it completes and is logged.
     server.switch.set(Mode::Blocked);
     insert(server.port, &server.token, 502, true);
@@ -503,6 +511,61 @@ fn slow_clients_are_dropped() {
             assert!((9.0..13.0).contains(&waited), "body timeout after {waited} s");
         });
     });
+}
+
+/// A client that never reads must not keep its place, and must not keep the server from stopping.
+#[test]
+fn clients_that_do_not_read_are_dropped() {
+    let stall = |server: &Running| {
+        let mut stream = server.connect();
+        stream.set_write_timeout(Some(Duration::from_secs(1))).unwrap();
+        let request = format!("GET /v1/health HTTP/1.1\r\nHost: localhost:{}\r\n\r\n", server.port);
+        // Until the server stops reading, because it cannot write.
+        while stream.write_all(request.repeat(100).as_bytes()).is_ok() {}
+        stream
+    };
+    std::thread::scope(|scope| {
+        scope.spawn(|| {
+            let server = Running::start(&[T]);
+            let clients: Vec<_> = std::thread::scope(|s| {
+                let all: Vec<_> = (0..32).map(|_| s.spawn(|| stall(&server))).collect();
+                all.into_iter().map(|c| c.join().unwrap()).collect()
+            });
+            let started = Instant::now();
+            assert_eq!(server.request("GET", "/v1/health", &[HOST, AUTH], b"").status, 200);
+            assert!(started.elapsed() < Duration::from_secs(14), "{:?}", started.elapsed());
+            drop(clients);
+        });
+        scope.spawn(|| {
+            let server = Running::start(&[T]);
+            let client = stall(&server);
+            let started = Instant::now();
+            drop(server);
+            assert!(started.elapsed() < Duration::from_secs(17), "{:?}", started.elapsed());
+            drop(client);
+        });
+    });
+}
+
+#[test]
+fn failures_during_a_commit_are_reported_as_what_they_are() {
+    let health = |s: &Running| s.request("GET", "/v1/health", &[HOST, AUTH], b"").json()["status"].clone();
+    // The engine thread dies. Whether the commit is saved is unknown, and nothing runs after it.
+    let server = Running::start(&[T]);
+    server.switch.set(Mode::Panic);
+    let reply = server.query("INSERT INTO t (id) VALUES (1)").json();
+    assert_eq!(reply["error"]["code"], "COMMIT_OUTCOME_UNCERTAIN");
+    assert_eq!(reply["error"]["commit_outcome"], "uncertain");
+    assert_eq!(health(&server), "quarantined");
+    let next = server.query("SELECT * FROM t");
+    assert_eq!((next.status, next.code().as_str()), (503, "QUARANTINED"));
+    // The disk refuses the log before COMMIT is written: certainly not saved.
+    let server = Running::start(&[T]);
+    server.switch.set(Mode::NoSync);
+    let reply = server.query("INSERT INTO t (id) VALUES (1)").json();
+    assert_eq!(reply["error"]["code"], "IO_ERROR");
+    assert_eq!(reply["error"]["commit_outcome"], "not_committed");
+    assert_eq!(health(&server), "quarantined");
 }
 
 #[test]

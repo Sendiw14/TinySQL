@@ -142,12 +142,15 @@ fn serve(args: Args) -> Result<(), Failure> {
         if db.health() != Health::Ok {
             eprintln!("warning: the database is not writable");
         }
-        let log = Arc::new(|line: &str| eprintln!("{line}"));
+        // A log that cannot be written must not stop the server or hide the result of a commit.
+        let write = |line: &str| {
+            let _ = writeln!(std::io::stderr(), "{line}");
+        };
         let shutdown = async {
             interrupted().await;
-            eprintln!("stopping: finishing running requests");
+            write("stopping: finishing running requests");
         };
-        server.run(db, log, shutdown).await?;
+        server.run(db, Arc::new(write), shutdown).await?;
         Ok(())
     })
 }

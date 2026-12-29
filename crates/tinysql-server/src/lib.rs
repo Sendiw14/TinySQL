@@ -2,6 +2,7 @@
 //! `tinysql-engine`.
 
 pub mod json;
+mod stream;
 mod worker;
 
 use axum::body::{Body, to_bytes};
@@ -27,6 +28,10 @@ const MAX_BODY_BYTES: usize = 1024 * 1024;
 const MAX_CONNECTIONS: u32 = 32;
 const HEADER_TIMEOUT: Duration = Duration::from_secs(5);
 const BODY_TIMEOUT: Duration = Duration::from_secs(10);
+/// Without any progress, because the client does not read.
+const WRITE_TIMEOUT: Duration = Duration::from_secs(10);
+/// For connections that are still open when the server stops. Longer than any statement may wait and run.
+const STOP_TIMEOUT: Duration = Duration::from_secs(15);
 
 const DEFAULT_ORIGINS: [&str; 2] = ["http://127.0.0.1:3100", "http://localhost:3100"];
 
@@ -167,6 +172,7 @@ impl Server {
                 tokio::time::sleep(Duration::from_millis(50)).await;
                 continue;
             };
+            let stream = stream::WriteTimeout::new(stream, WRITE_TIMEOUT);
             let service = TowerToHyperService::new(router.clone());
             let mut stopped = stopped.clone();
             tokio::spawn(async move {
@@ -179,7 +185,8 @@ impl Server {
                     _ = connection.as_mut() => return,
                     _ = stopped.changed() => connection.as_mut().graceful_shutdown(),
                 }
-                let _ = connection.await;
+                // Dropping the connection is safe: a waiting statement is cancelled and a running one completes.
+                let _ = tokio::time::timeout(STOP_TIMEOUT, connection).await;
             });
         }
         drop(self.listener);
@@ -314,9 +321,7 @@ async fn read_sql(request: Request) -> Result<String, ApiError> {
 async fn handle(State(app): State<Arc<App>>, request: Request) -> Response<Body> {
     let started = Instant::now();
     let Ok(request_id) = new_request_id() else {
-        let mut response = Response::new(Body::empty());
-        *response.status_mut() = StatusCode::INTERNAL_SERVER_ERROR;
-        return response;
+        return respond(500, Vec::new(), FIXED_HEADERS.to_vec());
     };
     let route = match (request.method().as_str(), request.uri().path()) {
         ("GET", "/v1/health") => "GET /v1/health",
@@ -335,12 +340,7 @@ async fn handle(State(app): State<Arc<App>>, request: Request) -> Response<Body>
         Err(e) => (None, Err(e)),
     };
 
-    let mut headers: Vec<(HeaderName, &str)> = vec![
-        (header::CACHE_CONTROL, "no-store"),
-        (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
-        (header::CONTENT_SECURITY_POLICY, "default-src 'none'; frame-ancestors 'none'"),
-        (header::REFERRER_POLICY, "no-referrer"),
-    ];
+    let mut headers = FIXED_HEADERS.to_vec();
     if let Some(origin) = &origin {
         headers.push((header::ACCESS_CONTROL_ALLOW_ORIGIN, origin));
         headers.push((header::VARY, "Origin"));
@@ -373,8 +373,20 @@ async fn handle(State(app): State<Arc<App>>, request: Request) -> Response<Body>
     if !reply.logged {
         (app.log)(&log_line(&request_id, route, reply.status, code, outcome, started));
     }
-    let mut response = Response::new(Body::from(reply.body));
-    *response.status_mut() = StatusCode::from_u16(reply.status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
+    respond(reply.status, reply.body, headers)
+}
+
+/// On every response, whatever its status.
+const FIXED_HEADERS: [(HeaderName, &str); 4] = [
+    (header::CACHE_CONTROL, "no-store"),
+    (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+    (header::CONTENT_SECURITY_POLICY, "default-src 'none'; frame-ancestors 'none'"),
+    (header::REFERRER_POLICY, "no-referrer"),
+];
+
+fn respond(status: u16, body: Vec<u8>, headers: Vec<(HeaderName, &str)>) -> Response<Body> {
+    let mut response = Response::new(Body::from(body));
+    *response.status_mut() = StatusCode::from_u16(status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
     for (name, value) in headers {
         if let Ok(value) = HeaderValue::from_str(value) {
             response.headers_mut().insert(name, value);

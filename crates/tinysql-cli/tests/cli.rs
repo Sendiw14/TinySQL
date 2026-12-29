@@ -222,3 +222,41 @@ fn serve_prints_a_token_and_stops_on_interrupt() {
     assert!(log.contains("route=\"GET /v1/schema\" status=200") && !log.contains(&token), "{log}");
     assert_eq!(run(&["doctor", &db], "").0, 0);
 }
+
+/// A log reader that is gone must not turn a saved change into a crash.
+#[test]
+fn serve_survives_a_closed_log() {
+    let dir = TempDir::new("log");
+    let db = dir.path("a.tinydb");
+    run(&["shell", "--create", &db], "CREATE TABLE t (id INTEGER PRIMARY KEY);");
+    let mut child = spawn(&["serve", &db, "--port", "0"]);
+    drop(child.stderr.take());
+    let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
+    let address = lines.next().unwrap().unwrap().rsplit("http://").next().unwrap().to_owned();
+    let token = lines.next().unwrap().unwrap().split_whitespace().last().unwrap().to_owned();
+    for id in 1..3 {
+        let body = format!(r#"{{"sql": "INSERT INTO t (id) VALUES ({id})"}}"#);
+        let mut stream = TcpStream::connect(&address).unwrap();
+        write!(stream, "POST /v1/query HTTP/1.1\r\nHost: {address}\r\nAuthorization: Bearer {token}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).unwrap();
+        let mut reply = String::new();
+        stream.read_to_string(&mut reply).unwrap();
+        assert!(reply.starts_with("HTTP/1.1 200"), "{reply}");
+    }
+    assert!(Command::new("kill").args(["-INT", &child.id().to_string()]).status().unwrap().success());
+    assert_eq!(child.wait().unwrap().code(), Some(0));
+}
+
+#[test]
+fn text_cannot_control_the_terminal() {
+    let dir = TempDir::new("control");
+    let db = dir.path("a.tinydb");
+    let evil = "\u{1b}[31m \u{9b}31m \u{7f} \u{202e}";
+    let sql = format!(
+        "CREATE TABLE t (id INTEGER PRIMARY KEY, s TEXT);\nINSERT INTO t (id, s) VALUES (1, '{evil}');\n\
+         SELECT * FROM t;\nEXPLAIN SELECT * FROM t WHERE s = '{evil}';\n.mode json\nSELECT * FROM t;\n\
+         EXPLAIN SELECT * FROM t WHERE s = '{evil}';\n"
+    );
+    let (_, out, _) = run(&["shell", "--create", &db], &sql);
+    assert!(out.contains("31m") && out.contains("\\u009b"), "{out}");
+    assert!(!out.chars().any(|c| (c.is_control() && c != '\n') || c == '\u{202e}'), "{out:?}");
+}

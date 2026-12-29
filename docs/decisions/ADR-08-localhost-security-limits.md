@@ -10,7 +10,8 @@ Audit refs: AUD-04, AUD-06, AUD-14, AUD-16
 
 ### Order of checks
 Host, Origin, preflight, token, route and method, content type, body, engine queue. A request that fails a check gets that error and nothing later runs, so an unauthenticated caller never makes the server read a body or use a queue slot.
-HTTP/1.1 only. Request headers must arrive within 5 s and the body within 10 s. At most 32 connections are open; more wait in the OS backlog.
+HTTP/1.1 only. Request headers must arrive within 5 s and the body within 10 s. A client that stops reading a response for 10 s is disconnected. At most 32 connections are open; more wait in the OS backlog.
+At shutdown, open connections get 15 s to finish. Then they are dropped: a waiting statement is cancelled, a running one completes before the database closes. (Added after the [code review](../reviews/ADR-08-code-review.md).)
 
 ### Host check (DNS rebinding)
 - `Host` header must equal exactly `127.0.0.1:<port>` or `localhost:<port>`. Exactly one `Host` header. Otherwise 403 before any other processing.
@@ -29,6 +30,7 @@ HTTP/1.1 only. Request headers must arrive within 5 s and the body within 10 s. 
 
 ### Headers on every response
 `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`, `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'`, `Referrer-Policy: no-referrer`.
+Exception: the HTTP library itself answers requests that are not valid HTTP (400) or have too large headers (431). Those answers have no body and none of these headers.
 
 ### Concurrency
 - One engine worker thread owns the `Database`. Requests enter a bounded queue: 1 executing + 8 waiting. Queue full → 429. Wait > 5 s in queue → 429 (request never reached the engine; safe to retry). The worker starting a job and the timeout or disconnect cancelling it compete for one atomic claim: a cancelled job never runs.

@@ -15,6 +15,12 @@ pub enum Mode {
     /// The disk is full before COMMIT.
     #[allow(dead_code)]
     Full,
+    /// The log cannot be written to the disk before COMMIT.
+    #[allow(dead_code)]
+    NoSync,
+    /// The engine hits a bug during a commit.
+    #[allow(dead_code)]
+    Panic,
     /// Commits wait until the mode changes.
     #[allow(dead_code)]
     Blocked,
@@ -63,6 +69,7 @@ impl Files for SwitchedFiles {
             (Mode::Uncertain, Target::Wal) if bytes.len() == COMMIT_FRAME => {
                 Err(io::Error::other("injected"))
             }
+            (Mode::Panic, Target::Wal) => panic!("injected"),
             (Mode::Full, Target::Wal) => Err(io::ErrorKind::StorageFull.into()),
             _ => self.files.write_at(target, offset, bytes),
         }
@@ -74,7 +81,7 @@ impl Files for SwitchedFiles {
 
     fn sync(&mut self, target: Target) -> io::Result<()> {
         match (self.switch.wait(), target) {
-            (Mode::Degraded, Target::Db) => Err(io::Error::other("injected")),
+            (Mode::Degraded, Target::Db) | (Mode::NoSync, Target::Wal) => Err(io::Error::other("injected")),
             _ => self.files.sync(target),
         }
     }
