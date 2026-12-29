@@ -1,6 +1,6 @@
 # ADR-08 Localhost Host/Origin/token protection and resource ceilings
 
-Status: APPROVED by the repository owner 2026-12-29 (independent review: docs/reviews/) · Author: Sendiw14 · Reviewer: owner + independent security review (pending) · Date: 2026-11-22
+Status: APPROVED by the repository owner 2026-12-29 (first draft; independent review returned required changes, see [review](../reviews/ADR-08-security-review.md); those changes are not yet approved) · Author: Sendiw14 · Reviewer: owner + independent security review (pending) · Date: 2026-11-22
 Audit refs: AUD-04, AUD-06, AUD-14, AUD-16
 
 ## Decision

@@ -1,7 +1,7 @@
 # Architecture decision records
 
 The repository owner approved all 12 ADRs on 2026-12-29, including the seven flagged decisions as drafted.
-ADR-05 and ADR-08 also need an independent review before dependent code (see `docs/reviews/`). A later change to bytes or behavior needs a new owner approval.
+ADR-05 and ADR-08 were then independently reviewed (`docs/reviews/`); both need changes before dependent code is written. A later change to bytes or behavior needs a new owner approval.
 
 | ADR | Title | Status | Blocks |
 |---|---|---|---|
