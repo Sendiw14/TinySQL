@@ -1,12 +1,8 @@
-//! TINYSQL CLI adapter. M0 skeleton only.
+//! TINYSQL cli adapter. Not implemented yet.
 
 use std::process::ExitCode;
 
 fn main() -> ExitCode {
-    eprintln!(
-        "tinysql {} ({} skeleton): no commands are implemented yet.",
-        env!("CARGO_PKG_VERSION"),
-        tinysql_engine::MILESTONE
-    );
+    eprintln!("tinysql-cli {}: not implemented yet", env!("CARGO_PKG_VERSION"));
     ExitCode::FAILURE
 }

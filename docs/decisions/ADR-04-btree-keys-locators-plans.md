@@ -1,6 +1,6 @@
 # ADR-04 B+ key encoding, locators and plan rules
 
-Status: PROPOSED — not frozen. Node fixtures drafted (`btree_*.bin`). M4 blocked until approved.
+Status: APPROVED by the repository owner 2026-12-29 — not frozen. Node fixtures drafted (`btree_*.bin`). M4 blocked until approved.
 Author: Sendiw14 · Reviewer: owner + independent backend reviewer (pending) · Date: 2026-11-22
 Audit refs: AUD-09, AUD-10
 

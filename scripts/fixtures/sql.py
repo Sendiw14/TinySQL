@@ -276,9 +276,9 @@ def semantic_cases():
 
 def build():
     return {
-        "sql/lexer.json": {"adr": "ADR-02", "status": "PROPOSED", "cases": lexer_cases()},
-        "sql/parse_m1.json": {"adr": "ADR-02", "status": "PROPOSED", "milestone": "M1", "cases": parse_cases()},
-        "sql/limits_generated.json": {"adr": "ADR-02", "status": "PROPOSED", "milestone": "M1", "cases": generated_cases()},
-        "sql/semantics_m2.json": {"adr": "ADR-02", "status": "PROPOSED", "milestone": "M2",
+        "sql/lexer.json": {"adr": "ADR-02", "status": "APPROVED", "cases": lexer_cases()},
+        "sql/parse_m1.json": {"adr": "ADR-02", "status": "APPROVED", "milestone": "M1", "cases": parse_cases()},
+        "sql/limits_generated.json": {"adr": "ADR-02", "status": "APPROVED", "milestone": "M1", "cases": generated_cases()},
+        "sql/semantics_m2.json": {"adr": "ADR-02", "status": "APPROVED", "milestone": "M2",
                                   "note": "rows with ordered=false compare as multisets", "cases": semantic_cases()},
     }

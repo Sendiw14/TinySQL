@@ -1,6 +1,6 @@
 {
   "adr": "ADR-02",
-  "status": "PROPOSED",
+  "status": "APPROVED",
   "milestone": "M2",
   "note": "rows with ordered=false compare as multisets",
   "cases": [

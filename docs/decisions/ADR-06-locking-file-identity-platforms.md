@@ -1,6 +1,6 @@
 # ADR-06 OS locking, file identity, creation, backup and supported targets
 
-Status: PROPOSED · Author: Sendiw14 · Reviewer: owner + backend reviewer (pending) · Date: 2026-11-22
+Status: APPROVED by the repository owner 2026-12-29 · Author: Sendiw14 · Reviewer: owner + backend reviewer (pending) · Date: 2026-11-22
 Audit refs: AUD-02, AUD-06, AUD-14
 
 ## Decision

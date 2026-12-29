@@ -1,6 +1,6 @@
 # ADR-12 Test evidence, CI, release gates and change control
 
-Status: PROPOSED · Author: Sendiw14 · Reviewer: owner (pending) · Date: 2026-11-22
+Status: APPROVED by the repository owner 2026-12-29 · Author: Sendiw14 · Reviewer: owner (pending) · Date: 2026-11-22
 Audit refs: AUD-03, AUD-12, AUD-19, AUD-21, AUD-23
 
 ## Decision

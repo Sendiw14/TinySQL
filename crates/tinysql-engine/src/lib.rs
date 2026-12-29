@@ -1,13 +1,8 @@
-//! TINYSQL engine. M0 skeleton: no SQL, storage or transaction behavior exists yet.
-//! The only home of SQL semantics (master prompt, Section 4).
+//! TINYSQL engine: the only home of SQL semantics (master prompt, Section 4).
 
-/// Milestone this build represents. Bumped only when a milestone gate passes with evidence.
-pub const MILESTONE: &str = "M0";
+pub mod error;
+pub mod sql;
+pub mod value;
 
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn skeleton_reports_m0() {
-        assert_eq!(super::MILESTONE, "M0");
-    }
-}
+pub use error::{DbError, ErrorCode, Result, Span};
+pub use value::{DataType, Value};

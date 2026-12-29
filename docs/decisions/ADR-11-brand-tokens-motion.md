@@ -1,6 +1,6 @@
 # ADR-11 White-first brand, component tokens, authentic assets and motion
 
-Status: PROPOSED · Author: Sendiw14 (the frontend lead owns the final version) · Reviewer: owner + frontend lead (pending) · Date: 2026-11-22
+Status: APPROVED by the repository owner 2026-12-29 · Author: Sendiw14 (the frontend lead owns the final version) · Reviewer: owner + frontend lead (pending) · Date: 2026-11-22
 Audit refs: AUD-17, AUD-20
 
 ## Context

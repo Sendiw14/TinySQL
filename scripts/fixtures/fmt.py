@@ -137,7 +137,7 @@ def build():
     sb0 = superblock(1, 2, 0)
     cat0, _ = slotted(T_CATALOG, 1, 0, [])
     out["format/genesis.tinydb"] = bytes(sb0 + cat0)
-    out["format/genesis.fields.json"] = {"adr": "ADR-03", "status": "PROPOSED", "file_length": 8192, "page0": [
+    out["format/genesis.fields.json"] = {"adr": "ADR-03", "status": "APPROVED", "file_length": 8192, "page0": [
         [0, 8, "magic", "TINYSQL1"], [8, 2, "version", 1], [10, 2, "page_size", 4096], [12, 4, "catalog_root", 1],
         [16, 16, "db_uuid", UUID.hex()], [32, 4, "next_page_id", 2], [36, 8, "last_applied_txid", 0],
         [44, 4, "crc32c", "0x%08X" % struct.unpack_from("<I", sb0, 44)[0]], [48, 4048, "reserved", "zero"]],
@@ -211,7 +211,7 @@ def build():
     for nm, f in (("BEGIN", f_begin), ("PAGE_IMAGE page 2", f_p2), ("PAGE_IMAGE page 0", f_p0), ("COMMIT", f_commit)):
         layout.append({"frame": nm, "offset": o, "length": len(f), "crc32c": "0x%08X" % struct.unpack_from("<I", f, len(f) - 4)[0]})
         o += len(f)
-    out["format/wal_one_txn.fields.json"] = {"adr": "ADR-05", "status": "PROPOSED", "file_length": len(wal),
+    out["format/wal_one_txn.fields.json"] = {"adr": "ADR-05", "status": "APPROVED", "file_length": len(wal),
         "header": [[0, 8, "magic", "TSQLWAL1"], [8, 2, "wal_version", 1], [10, 2, "page_size", 4096], [12, 4, "reserved", 0],
                    [16, 16, "db_uuid", UUID.hex()], [32, 8, "base_txid", 2], [40, 8, "salt", "0x%016X" % SALT],
                    [48, 12, "reserved", "zero"], [60, 4, "crc32c", "0x%08X" % struct.unpack_from("<I", whdr, 60)[0]]],

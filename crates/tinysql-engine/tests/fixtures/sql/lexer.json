@@ -1,6 +1,6 @@
 {
   "adr": "ADR-02",
-  "status": "PROPOSED",
+  "status": "APPROVED",
   "cases": [
     {
       "name": "keywords_case_insensitive",
