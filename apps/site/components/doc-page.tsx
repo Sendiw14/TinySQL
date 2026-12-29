@@ -25,7 +25,7 @@ export function DocPage({ slug, children }: { slug: DocSlug; children: ReactNode
         </Link>{" "}
         / <span aria-current="page">{doc?.title}</span>
       </nav>
-      <h1 className="mt-4 text-4xl font-semibold tracking-tight">{doc?.title}</h1>
+      <h1 className="mt-4 text-3xl sm:text-4xl font-semibold tracking-tight">{doc?.title}</h1>
       <p className="mt-4 max-w-[60ch] text-lg text-ink-2">{doc?.description}</p>
       <div className="prose mt-8">{children}</div>
       <nav

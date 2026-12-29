@@ -21,7 +21,7 @@ Apple M4, macOS 27.3, APFS, Rust 1.100.0, Node.js 26.13.1, Chromium from Playwri
 
 ## Open before a release
 1. The owner approves the rules listed as waiting in the [decision index](decisions/README.md).
-2. CI passes on Linux and macOS for this version. Linux has not run any of this code before.
+2. CI passes on Linux and macOS for this version. The Rust tests passed on Linux on 2026-12-30 (commit `db61eae`). The website test failed there and one timing test failed on macOS; both are fixed after that commit.
 3. A person uses Studio and the website with a screen reader (R-051).
 4. Someone other than the author reads the README and the documentation (R-059).
 5. The owner decides about version, tag and release files (R-060).

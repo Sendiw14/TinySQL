@@ -50,6 +50,10 @@
   .prose > :where(p, ul, ol) {
     max-width: 68ch;
   }
+  /* Error codes are long words, and some system fonts are wide. */
+  .prose > :where(h2, h3) {
+    overflow-wrap: anywhere;
+  }
   .prose > h2 {
     @apply pt-6 text-2xl font-semibold;
   }

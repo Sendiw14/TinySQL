@@ -7,7 +7,7 @@ export const metadata = pageMetadata("/docs/", "Docs", "Guides and reference for
 export default function Docs() {
   return (
     <>
-      <h1 className="text-4xl font-semibold tracking-tight">Docs</h1>
+      <h1 className="text-3xl sm:text-4xl font-semibold tracking-tight">Docs</h1>
       <p className="mt-4 max-w-[60ch] text-lg text-ink-2">
         New here? Start with{" "}
         <Link href="/docs/getting-started/" className="text-link">

@@ -279,19 +279,21 @@ fn api_goldens() {
             assert_eq!(reply.headers.get(header).map(String::as_str), Some(value), "{name}: {header}");
         }
         server.switch.set(Mode::Normal);
-        waiting.into_iter().for_each(|w| assert_eq!(w.join().unwrap(), 200, "{name}"));
+        waiting.into_iter().for_each(|w| assert_eq!(w.join().unwrap().0, 200, "{name}"));
     }
 }
 
 /// One running statement and eight waiting ones. The mode must be `Blocked`.
-fn fill_queue(server: &Running) -> Vec<JoinHandle<u16>> {
+/// Each gives its status and how long the answer took.
+fn fill_queue(server: &Running) -> Vec<JoinHandle<(u16, Duration)>> {
     let send = |i: usize| {
         let (port, token) = (server.port, server.token.clone());
         let handle = spawn(move || {
             let mut stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
             let body = json!({"sql": format!("INSERT INTO t (id) VALUES ({})", 100 + i)}).to_string();
+            let started = Instant::now();
             write!(stream, "POST /v1/query HTTP/1.1\r\nHost: localhost:{port}\r\nAuthorization: Bearer {token}\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}", body.len()).unwrap();
-            read_reply(&mut stream).unwrap().status
+            (read_reply(&mut stream).unwrap().status, started.elapsed())
         });
         sleep(Duration::from_millis(30));
         handle
@@ -439,15 +441,21 @@ fn cancelled_requests_never_run() {
     let before = Instant::now();
     assert_eq!(server.request("GET", "/v1/health", &[HOST, AUTH], b"").status, 200);
     assert!(before.elapsed() < Duration::from_secs(1));
-    let statuses: Vec<u16> = std::thread::scope(|_| {
-        sleep(Duration::from_millis(4500));
-        assert!(waiting.iter().all(|w| !w.is_finished()), "a request may wait 5 s");
-        sleep(Duration::from_millis(1000));
-        server.switch.set(Mode::Normal);
-        waiting.into_iter().map(|w| w.join().unwrap()).collect()
-    });
-    assert_eq!(statuses[0], 200, "the running statement completes");
-    assert_eq!(&statuses[1..], [429; 8]);
+    // The engine stays blocked until all eight have given up, however slow this computer is.
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while waiting.iter().filter(|w| w.is_finished()).count() < 8 && Instant::now() < deadline {
+        sleep(Duration::from_millis(20));
+    }
+    server.switch.set(Mode::Normal);
+    let mut replies: Vec<_> = waiting.into_iter().map(|w| w.join().unwrap()).collect();
+    replies.sort();
+    let statuses: Vec<u16> = replies.iter().map(|(status, _)| *status).collect();
+    assert_eq!(
+        statuses,
+        [200, 429, 429, 429, 429, 429, 429, 429, 429],
+        "only the running statement completes"
+    );
+    assert!(replies[1..].iter().all(|(_, waited)| *waited >= Duration::from_secs(5)), "{replies:?}");
     assert_eq!(server.count("t"), "1");
 
     // A client that disconnects while waiting.
