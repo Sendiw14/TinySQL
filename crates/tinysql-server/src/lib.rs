@@ -30,7 +30,7 @@ const HEADER_TIMEOUT: Duration = Duration::from_secs(5);
 const BODY_TIMEOUT: Duration = Duration::from_secs(10);
 /// Without any progress, because the client does not read.
 const WRITE_TIMEOUT: Duration = Duration::from_secs(10);
-/// For connections that are still open when the server stops. Longer than any statement may wait and run.
+/// For connections that are still open when the server stops. A statement that runs longer still completes.
 const STOP_TIMEOUT: Duration = Duration::from_secs(15);
 
 const DEFAULT_ORIGINS: [&str; 2] = ["http://127.0.0.1:3100", "http://localhost:3100"];
@@ -360,6 +360,10 @@ async fn handle(State(app): State<Arc<App>>, request: Request) -> Response<Body>
         Ok(Answer::Json(reply)) => reply,
         Err(e) => Reply::error(&request_id, &e),
     };
+    // Without a valid token nobody may keep one of the few connections.
+    if matches!(reply.status, 204 | 401 | 403) {
+        headers.push((header::CONNECTION, "close"));
+    }
     match reply.status {
         204 => {}
         401 => headers.push((header::WWW_AUTHENTICATE, "Bearer")),

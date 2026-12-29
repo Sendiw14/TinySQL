@@ -250,7 +250,7 @@ fn serve_survives_a_closed_log() {
 fn text_cannot_control_the_terminal() {
     let dir = TempDir::new("control");
     let db = dir.path("a.tinydb");
-    let evil = "\u{1b}[31m \u{9b}31m \u{7f} \u{202e}";
+    let evil = "\u{1b}[31m \u{9b}31m \u{7f} \u{202e} \u{200f} \u{61c}";
     let sql = format!(
         "CREATE TABLE t (id INTEGER PRIMARY KEY, s TEXT);\nINSERT INTO t (id, s) VALUES (1, '{evil}');\n\
          SELECT * FROM t;\nEXPLAIN SELECT * FROM t WHERE s = '{evil}';\n.mode json\nSELECT * FROM t;\n\
@@ -258,5 +258,8 @@ fn text_cannot_control_the_terminal() {
     );
     let (_, out, _) = run(&["shell", "--create", &db], &sql);
     assert!(out.contains("31m") && out.contains("\\u009b"), "{out}");
-    assert!(!out.chars().any(|c| (c.is_control() && c != '\n') || c == '\u{202e}'), "{out:?}");
+    assert!(
+        !out.chars().any(|c| (c.is_control() && c != '\n') || "\u{202e}\u{200f}\u{61c}".contains(c)),
+        "{out:?}"
+    );
 }

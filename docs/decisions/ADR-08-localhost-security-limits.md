@@ -10,7 +10,7 @@ Audit refs: AUD-04, AUD-06, AUD-14, AUD-16
 
 ### Order of checks
 Host, Origin, preflight, token, route and method, content type, body, engine queue. A request that fails a check gets that error and nothing later runs, so an unauthenticated caller never makes the server read a body or use a queue slot.
-HTTP/1.1 only. Request headers must arrive within 5 s and the body within 10 s. A client that stops reading a response for 10 s is disconnected. At most 32 connections are open; more wait in the OS backlog.
+HTTP/1.1 only. Request headers must arrive within 5 s and the body within 10 s. A client that stops reading a response for 10 s is disconnected. At most 32 connections are open; more wait in the OS backlog. Answers given before the token check passes (401, 403 and preflights) close the connection, so a caller without a token cannot keep one. Such a caller can still slow the server with a flood of new connections.
 At shutdown, open connections get 15 s to finish. Then they are dropped: a waiting statement is cancelled, a running one completes before the database closes. (Added after the [code review](../reviews/ADR-08-code-review.md).)
 
 ### Host check (DNS rebinding)
@@ -52,7 +52,7 @@ Exception: the HTTP library itself answers requests that are not valid HTTP (400
 No wall-clock timeout inside the engine; the row-examined cap bounds work instead. This is stated truthfully in docs.
 
 ### Logging
-Local stderr only. Logs request ID, route template, status, error code, commit outcome, elapsed time. Never token, SQL text, row data or file paths.
+Local stderr only. Logs request ID, route template, status, error code, commit outcome, elapsed time. A statement whose client left before it started is logged as `status=499 code=CANCELLED`; nobody receives that status. Never token, SQL text, row data or file paths.
 
 ## Alternatives considered
 - Cookie session: needs CSRF defenses; bearer in memory is simpler.

@@ -51,9 +51,10 @@ fn next_statement(buffer: &[u8]) -> Next {
     }
 }
 
-/// Control characters, and the marks that reorder the text around them.
+/// Control characters, and the marks that change the order of the text around them.
 fn controls_terminal(c: char) -> bool {
-    c.is_control() || matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+    c.is_control()
+        || matches!(c, '\u{61c}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
 }
 
 /// Text from the database must not control the terminal.

@@ -43,7 +43,7 @@ pub struct Pager {
     overlay: BTreeMap<u32, Arc<Page>>,
     /// Page count including pages allocated by the current transaction.
     next_page_id: u32,
-    /// The WAL exists and is empty on the disk itself, not only in the OS cache.
+    /// This session has created or emptied the WAL and synced that. Frames of a failed transaction may follow.
     wal_ready: bool,
     health: Health,
 }

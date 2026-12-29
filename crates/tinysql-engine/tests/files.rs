@@ -125,6 +125,12 @@ fn wal_has_the_permissions_of_the_database() {
     db.execute(b"CREATE TABLE t (id INTEGER PRIMARY KEY)").unwrap();
     let mode = fs::metadata(dir.path("a.tinydb.wal")).unwrap().permissions().mode();
     assert_eq!(mode & 0o777, 0o600);
+    drop(db);
+    // Made private only after the WAL existed.
+    fs::set_permissions(dir.path("a.tinydb.wal"), fs::Permissions::from_mode(0o644)).unwrap();
+    drop(Database::open(&path, false).unwrap());
+    let mode = fs::metadata(dir.path("a.tinydb.wal")).unwrap().permissions().mode();
+    assert_eq!(mode & 0o777, 0o600);
 }
 
 #[test]

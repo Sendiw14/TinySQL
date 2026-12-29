@@ -17,7 +17,7 @@ Audit refs: AUD-02, AUD-06, AUD-14
 
 ### Path and identity
 - The path given is used as-is; no search paths. `lstat`: a symlink at the DB path → `UnsupportedPath`. Hard link count > 1 → `UnsupportedPath` (two names would split lock identity and WAL naming).
-- WAL path is always `<db path> + ".wal"`; a symlink or a file with more than one hard link there → `UnsupportedPath`. A new WAL gets the permission bits of the database file (minus the umask).
+- WAL path is always `<db path> + ".wal"`; a symlink or a file with more than one hard link there → `UnsupportedPath`. A new WAL gets the permission bits of the database file (minus the umask). An existing WAL loses, at open, the bits that the database file does not have.
 
 ### Creation (genesis)
 Explicit create only (`tinysql shell --create path` or an `open_or_create` API); plain `open` of a missing file is `NotFound`.

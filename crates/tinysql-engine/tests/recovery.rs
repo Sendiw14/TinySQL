@@ -486,6 +486,19 @@ fn a_second_fault_during_recovery() {
     sweep(plans, 0..2);
 }
 
+/// Two crashes in a row around emptying the WAL. Rare enough to need more seeds than the test above.
+#[test]
+fn two_crashes_around_emptying_the_wal() {
+    let kills = [Fault::KillBefore, Fault::KillAfter];
+    let mut plans = Vec::new();
+    for at in 16..24 {
+        for gap in 1..8 {
+            plans.extend(kills.iter().flat_map(|a| kills.map(|b| vec![(at, *a), (at + gap, b)])));
+        }
+    }
+    sweep(plans, 0..64);
+}
+
 // ---------- WAL bytes ----------
 
 fn superblock(db: &[u8]) -> (Page, Option<Superblock>) {

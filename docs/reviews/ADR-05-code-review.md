@@ -3,7 +3,7 @@
 Date: 2026-12-30. Reviewer: a separate model session that did not write the code. Reviewed commit: `db72aad`.
 Method: 38 deliberate code mutations, a stronger model of a failing disk, and 47,093 damaged database files with valid checksums.
 
-Verdict: **approve with changes**. The reviewer found no path that loses or invents a commit. All findings below are fixed. The reviewer has not seen the fixes.
+Verdict: **approve with changes**. The reviewer found no path that loses or invents a commit. All findings below are fixed. The reviewer then checked the fixes; see the second round.
 
 What held: the order of syncs, uncertain versus not committed, degraded mode, in-memory state after errors, and locking. No damaged file caused a panic.
 
@@ -21,8 +21,21 @@ What held: the order of syncs, uncertain versus not committed, degraded mode, in
 | 10 | No test used two processes or a killed process. | Already added after the reviewed commit: `lock_between_processes` and `acknowledged_commits_survive_kill` in `crates/tinysql-cli/tests/cli.rs`. |
 
 ## Evidence
-After the fixes, 18 mutations were run against `--test recovery --test files`, each with one safety rule removed. All 18 were caught. The unchanged code passed.
+After the fixes, 18 mutations were run against `--test recovery --test files`, each with one safety rule removed. All 18 were caught. The unchanged code passed. The list of these 18 was not kept, so this count cannot be repeated exactly. The crash model draws random outcomes: a pass is evidence, not proof.
 
-Mutations that still pass, by reasoning or because no test can see them: page 0 written first in a checkpoint (equivalent, because the WAL is kept until the sync), a constant salt (equivalent while emptying the WAL works), no device and inode comparison, no filesystem check, and no sync while creating a database.
+Mutations that still pass, by reasoning or because no test can see them: page 0 written first in a checkpoint (equivalent, because the WAL is kept until the sync), a constant salt (equivalent while emptying the WAL works), no device and inode comparison, no filesystem check, no sync while creating a database, and no sync after emptying the WAL at open (equivalent, because the first commit empties and syncs it again).
 
 Not checked: Linux and ext4, real power loss, a real full disk, real sync failures, and the page cache beyond 4,096 pages.
+
+## Second round, 2026-12-30
+The same reviewer checked commit `64e559a` and repeated six mutations. Result: **sign off**. Findings 1 to 9 are fixed, and there is no new problem with the safety of data.
+
+| # | Finding | Result |
+|---|---|---|
+| N1 | No test failed without the sync after emptying the WAL, which finding 3 needs. | Test `two_crashes_around_emptying_the_wal` added. It fails without that sync. |
+| N2 | Four rules were added to approved decisions without the owner: the first commit empties the WAL, the length check before replay, the refused hard-linked WAL, and the mode of the WAL. | Listed in `docs/decisions/README.md` as waiting for the owner. |
+| N3 | This record claimed too much in three places. | Corrected. |
+| N4 | A WAL that already exists kept its mode when the database became private later. | Fixed: open removes the bits that the database lacks. |
+| N5 | A comment in `pager.rs` was slightly wrong. | Corrected. |
+
+The reviewer has not seen the changes for N1 and N4.

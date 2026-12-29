@@ -581,6 +581,34 @@ fn connections_are_limited_but_not_blocked_for_long() {
     drop(idle);
 }
 
+/// Callers without a token must not keep the connections that the owner needs.
+#[test]
+fn refused_clients_lose_their_connection() {
+    let server = Running::start(&[T]);
+    let port = server.port;
+    let origin = "Origin: http://127.0.0.1:3100\r\n";
+    let refused = [
+        (401, format!("GET /v1/health HTTP/1.1\r\nHost: localhost:{port}\r\n\r\n")),
+        (403, "GET /v1/health HTTP/1.1\r\nHost: evil.example\r\n\r\n".to_owned()),
+        (403, format!("GET /v1/health HTTP/1.1\r\nHost: localhost:{port}\r\nOrigin: null\r\n\r\n")),
+        (
+            204,
+            format!(
+                "OPTIONS /v1/health HTTP/1.1\r\nHost: localhost:{port}\r\n{origin}Access-Control-Request-Method: GET\r\n\r\n"
+            ),
+        ),
+    ];
+    let mut clients: Vec<_> = (0..32).map(|i| (server.connect(), &refused[i % refused.len()])).collect();
+    let started = Instant::now();
+    for (stream, (status, request)) in &mut clients {
+        stream.write_all(request.as_bytes()).unwrap();
+        assert_eq!(read_reply(stream).unwrap().status, *status);
+        assert_eq!(stream.read(&mut [0; 1]).unwrap(), 0, "{status} must close the connection");
+    }
+    assert_eq!(server.request("GET", "/v1/health", &[HOST, AUTH], b"").status, 200);
+    assert!(started.elapsed() < Duration::from_secs(3), "{:?}", started.elapsed());
+}
+
 #[test]
 fn one_connection_serves_many_requests() {
     let server = Running::start(&[T]);

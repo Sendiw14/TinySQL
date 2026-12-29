@@ -5,7 +5,7 @@
 use crate::error::{DbError, ErrorCode, Result};
 use std::fs::{self, File, OpenOptions, TryLockError};
 use std::io::{self, Read, Write};
-use std::os::unix::fs::{FileExt, MetadataExt, OpenOptionsExt};
+use std::os::unix::fs::{FileExt, MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
@@ -220,8 +220,15 @@ impl DiskFiles {
             None => None,
             Some(m) if m.is_file() => {
                 let wal = OpenOptions::new().read(true).write(true).open(&wal_path)?;
-                if wal.metadata()?.nlink() > 1 {
+                let wal_meta = wal.metadata()?;
+                if wal_meta.nlink() > 1 {
                     return Err(unsupported("the WAL file has more than one hard link"));
+                }
+                // The database may have become private after the WAL was created.
+                let (mode, allowed) = (wal_meta.mode() & 0o777, meta.mode() & 0o777);
+                if mode & !allowed != 0 {
+                    // Only the owner of the file can do this. Others keep the access they already have.
+                    let _ = wal.set_permissions(fs::Permissions::from_mode(mode & allowed));
                 }
                 Some(wal)
             }

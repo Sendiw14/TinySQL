@@ -256,5 +256,8 @@ fn limits_are_typed_errors() {
     db.execute(sql.as_bytes()).unwrap();
     let sql = format!("CREATE TABLE wider (id INTEGER PRIMARY KEY{})", columns(10, 65));
     assert_eq!(code(db.execute(sql.as_bytes())), ErrorCode::TooManyColumns);
+    let mut create = |i| db.execute(format!("CREATE TABLE more{i} (id INTEGER PRIMARY KEY)").as_bytes());
+    (2..128).for_each(|i| assert!(create(i).is_ok(), "table {i}"));
+    assert_eq!(code(create(128)), ErrorCode::TooManyTables);
     db.check().unwrap();
 }
