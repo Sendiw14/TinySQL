@@ -97,6 +97,11 @@ impl Page {
         self.u32_at(2)
     }
 
+    /// Transaction that last wrote this page.
+    pub fn lsn(&self) -> u64 {
+        self.u64_at(6)
+    }
+
     pub fn free_start(&self) -> usize {
         self.u16_at(14).into()
     }
@@ -149,7 +154,7 @@ impl Page {
         if self.id() != id {
             return bad("page ID does not match its position");
         }
-        if self.u64_at(6) > last_txid {
+        if self.lsn() > last_txid {
             return bad("page is newer than the superblock");
         }
         let (start, end, count) = (self.free_start(), self.free_end(), usize::from(self.count()));

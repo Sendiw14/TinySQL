@@ -26,7 +26,7 @@ Explicit create only (`tinysql shell --create path` or an `open_or_create` API);
 3. `std::fs::hard_link(tmp, path)`: atomic, fails with `AlreadyExists` if the target appeared meanwhile. Then remove tmp. `sync_all` the parent directory.
 4. Open normally (lock, validate).
 - Crash before step 3: only a `.tmp-*` file exists; the database does not exist. `open` ignores tmp files; `tinysql doctor` (M6) lists them for manual deletion. Never auto-deleted.
-- Crash after step 3 before tmp removal: a valid DB plus a second hard link → open sees link count 2 and fails with a message naming the tmp file to delete. (Reviewer: acceptable, or remove tmp files matching the exact pattern automatically?)
+- Crash after step 3 before tmp removal: a valid DB plus a second hard link → open sees link count 2 and fails with a message naming the tmp file to delete. The owner confirmed this on 2026-12-30; TINYSQL never deletes the leftover itself.
 - A partially written file can never appear at `<path>`: the link happens only after `sync_all`.
 - Disk full during creation: error, tmp removed best-effort, nothing at `<path>`.
 

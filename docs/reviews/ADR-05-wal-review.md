@@ -2,6 +2,8 @@
 
 Date: 2026-12-30. Reviewer: a separate model session that did not write the ADR and saw only the documents, matrix and fixtures. This is a design review. The M5 code needs its own review (R-058).
 
+Outcome: the owner approved changes 1 to 11 on 2026-12-30. Change 12 was declined; the leftover is deleted by hand (ADR-06).
+
 Verdict: **approve with changes**. The commit, checkpoint and retire order is sound and the file format does not change, but the text as first approved had three data-safety gaps.
 
 | # | Severity | Finding | Fix |

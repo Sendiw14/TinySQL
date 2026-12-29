@@ -1,7 +1,7 @@
 # Architecture decision records
 
 The repository owner approved all 12 ADRs on 2026-12-29, including the seven flagged decisions as drafted.
-ADR-05 and ADR-08 were then independently reviewed (`docs/reviews/`); both need changes before dependent code is written. A later change to bytes or behavior needs a new owner approval.
+ADR-05 and ADR-08 were then independently reviewed (`docs/reviews/`); the owner approved the resulting changes on 2026-12-30, except automatic removal of a leftover temporary name (ADR-06 keeps manual deletion). A later change to bytes or behavior needs a new owner approval.
 
 | ADR | Title | Status | Blocks |
 |---|---|---|---|
@@ -9,7 +9,7 @@ ADR-05 and ADR-08 were then independently reviewed (`docs/reviews/`); both need 
 | [ADR-02](ADR-02-sql-tokens-and-semantics.md) | SQL tokens and semantics | APPROVED | M1, M2 |
 | [ADR-03](ADR-03-page-catalog-row-formats.md) | Page, catalog and row byte formats | APPROVED, fixtures drafted | M3 |
 | [ADR-04](ADR-04-btree-keys-locators-plans.md) | B+ key encoding, locators, plan rules | APPROVED, fixtures drafted | M4 |
-| [ADR-05](ADR-05-transactions-wal-recovery.md) | Transactions, WAL, checkpoint, recovery | APPROVED, fixtures + failpoint matrix drafted; needs high-effort independent review | M5 |
+| [ADR-05](ADR-05-transactions-wal-recovery.md) | Transactions, WAL, checkpoint, recovery | APPROVED, fixtures + failpoint matrix drafted | M5 |
 | [ADR-06](ADR-06-locking-file-identity-platforms.md) | OS locking, file identity, backup, platforms | APPROVED | M3, M5 |
 | [ADR-07](ADR-07-json-openapi.md) | Versioned lossless JSON / OpenAPI | APPROVED, OpenAPI + fixtures drafted | M7a, M7b |
 | [ADR-08](ADR-08-localhost-security-limits.md) | Localhost Host/Origin/token, resource ceilings | APPROVED | M7a |

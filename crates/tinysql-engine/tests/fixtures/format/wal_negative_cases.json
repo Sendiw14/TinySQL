@@ -2,11 +2,24 @@
   "adr": "ADR-05",
   "cases": [
     {
+      "file": "wal_one_txn.wal",
+      "db": "wal_base_txid2.tinydb",
+      "expect": {
+        "db": "wal_one_txn_replayed.tinydb"
+      },
+      "why": "complete txn 3 is replayed"
+    },
+    {
       "file": "wal_torn_tail.wal",
-      "expect": "discard incomplete txn 3; DB state = before txn 3"
+      "db": "wal_base_txid2.tinydb",
+      "expect": {
+        "db": "wal_base_txid2.tinydb"
+      },
+      "why": "txn 3 is incomplete and is discarded"
     },
     {
       "file": "wal_midlog_corrupt.wal",
+      "db": "wal_base_txid2.tinydb",
       "expect": {
         "error": "CORRUPT_WAL"
       },

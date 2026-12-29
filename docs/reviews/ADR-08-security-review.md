@@ -2,6 +2,8 @@
 
 Date: 2026-12-29. Reviewer: a separate model session that did not write the ADR. This is a design review. The M7a code needs its own review (R-058).
 
+Outcome: the owner approved all changes on 2026-12-30, with limits of 5 s for headers, 10 s for the body and 32 connections.
+
 Verdict: **approve with changes**. No blocker: the reviewer found no way for a web page, a DNS-rebinding attacker or another local user to get past the token.
 
 | # | Finding | Fix |

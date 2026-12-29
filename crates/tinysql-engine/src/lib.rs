@@ -9,4 +9,5 @@ pub mod value;
 
 pub use db::{Database, Outcome, TxnState};
 pub use error::{DbError, ErrorCode, Result, Span};
+pub use storage::pager::Health;
 pub use value::{DataType, Value};

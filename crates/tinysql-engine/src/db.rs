@@ -6,9 +6,11 @@ use crate::query::plan::{self, Plan};
 use crate::sql::ast::Statement;
 use crate::sql::parser::parse;
 use crate::storage::catalog::Catalog;
-use crate::storage::pager::Pager;
+use crate::storage::files::{self, DiskFiles, Files, MemoryFiles};
+use crate::storage::pager::{self, Health, Pager};
 use crate::storage::{check, heap};
 use crate::value::Value;
+use std::path::Path;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TxnState {
@@ -36,17 +38,54 @@ pub struct Database {
     catalog: Catalog,
     committed_catalog: Catalog,
     state: TxnState,
+    commit_degraded: bool,
+}
+
+/// A random version 4 UUID.
+fn new_uuid() -> Result<[u8; 16]> {
+    let mut uuid = files::random::<16>()?;
+    uuid[6] = uuid[6] & 0x0F | 0x40;
+    uuid[8] = uuid[8] & 0x3F | 0x80;
+    Ok(uuid)
 }
 
 impl Database {
-    /// A database that lives only as long as this value.
-    pub fn in_memory() -> Result<Self> {
-        Self::from_pager(Pager::in_memory([0; 16]))
+    /// Creates a new database file and opens it. Fails if the file or its WAL exists.
+    pub fn create(path: &Path, allow_unsupported_fs: bool) -> Result<Self> {
+        files::create(path, &pager::genesis(new_uuid()?))?;
+        Self::open(path, allow_unsupported_fs)
     }
 
-    fn from_pager(pager: Pager) -> Result<Self> {
+    /// Opens an existing database, recovering committed work from its WAL. Holds the file lock until dropped.
+    pub fn open(path: &Path, allow_unsupported_fs: bool) -> Result<Self> {
+        Self::from_files(Box::new(DiskFiles::open(path, allow_unsupported_fs)?))
+    }
+
+    /// A database that lives only as long as this value.
+    pub fn in_memory() -> Result<Self> {
+        Self::from_files(Box::new(MemoryFiles::new(pager::genesis(new_uuid()?), Vec::new())))
+    }
+
+    pub fn from_files(files: Box<dyn Files>) -> Result<Self> {
+        let mut pager = Pager::open(files)?;
         let catalog = heap::load_catalog(&pager)?;
-        Ok(Database { pager, committed_catalog: catalog.clone(), catalog, state: TxnState::Idle })
+        pager.finish_recovery()?;
+        Ok(Database {
+            pager,
+            committed_catalog: catalog.clone(),
+            catalog,
+            state: TxnState::Idle,
+            commit_degraded: false,
+        })
+    }
+
+    pub fn health(&self) -> Health {
+        self.pager.health()
+    }
+
+    /// True if the last statement committed but its checkpoint failed (`COMMITTED_CHECKPOINT_DEGRADED`).
+    pub fn commit_degraded(&self) -> bool {
+        self.commit_degraded
     }
 
     pub fn state(&self) -> TxnState {
@@ -65,6 +104,11 @@ impl Database {
 
     /// Runs one statement. Any error inside a transaction aborts it until `ROLLBACK`.
     pub fn execute(&mut self, sql: &[u8]) -> Result<Outcome> {
+        self.commit_degraded = false;
+        if self.health() == Health::Quarantined {
+            let message = "the database is quarantined after a failed commit; close and reopen it";
+            return Err(DbError::new(ErrorCode::Quarantined, message));
+        }
         let parsed = parse(sql);
         if self.state == TxnState::Aborted && parsed != Ok(Statement::Rollback) {
             return Err(DbError::new(ErrorCode::TxnAborted, "transaction is aborted; run ROLLBACK"));
@@ -86,6 +130,10 @@ impl Database {
 
     fn run(&mut self, statement: Statement) -> Result<Outcome> {
         let active = self.state == TxnState::Active;
+        if self.health() == Health::ReadOnlyDegraded && statement.is_write() {
+            let message = "the database is read-only until it is reopened";
+            return Err(DbError::new(ErrorCode::ReadOnlyDegraded, message));
+        }
         let (pager, catalog) = (&mut self.pager, &mut self.catalog);
         let outcome = match statement {
             Statement::Begin if active => {
@@ -142,7 +190,9 @@ impl Database {
     }
 
     fn commit(&mut self) -> Result<()> {
+        let before = self.health();
         self.pager.commit()?;
+        self.commit_degraded = self.health() != before;
         self.committed_catalog = self.catalog.clone();
         Ok(())
     }

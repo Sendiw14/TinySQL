@@ -1,6 +1,6 @@
 # Error code registry
 
-Status: PROPOSED with ADR-02 / ADR-05 / ADR-07 / ADR-08. Single source for engine, CLI, API and Studio.
+Status: APPROVED with ADR-02 / ADR-05 / ADR-07 / ADR-08 (2026-12-30). Single source for engine, CLI, API and Studio.
 Format: one code per line inside the table. `scripts/fixtures/run.py check` fails if any fixture uses a code not listed here.
 
 | Category (API `category`) | Code | Meaning |

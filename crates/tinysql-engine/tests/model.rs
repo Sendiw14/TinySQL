@@ -186,7 +186,7 @@ fn tree_splits_at_every_level() {
     // Ascending, descending and scattered insertion orders.
     let orders: [fn(i64, i64) -> i64; 3] = [|i, _| i, |i, n| n - 1 - i, |i, n| i * 7_919 % n];
     for (tree, order) in [Tree::Primary, Tree::Secondary].into_iter().flat_map(|t| orders.map(|o| (t, o))) {
-        let mut p = Pager::in_memory([0; 16]);
+        let mut p = Pager::in_memory([0; 16]).unwrap();
         let mut root = btree::create(&mut p).unwrap();
         let key = |k: i64| if tree == Tree::Primary { (k, 0) } else { (k / 100, k) };
         for i in 0..count {

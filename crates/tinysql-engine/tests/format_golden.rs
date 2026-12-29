@@ -52,6 +52,12 @@ fn crc_vectors() {
     assert_eq!(crc32c(&[b"1234", b"", b"56789"]), 0xE306_9283);
     assert_eq!(crc32c(&[&[0; 32]]), 0x8A91_36AA);
     assert_eq!(crc32c(&[&[0xFF; 32]]), 0x62A8_AB43);
+    // The word loop and the byte loop agree at every split.
+    let bytes: Vec<u8> = (0..100u8).map(|i| i.wrapping_mul(37)).collect();
+    let bytewise: Vec<&[u8]> = bytes.chunks(1).collect();
+    for at in 0..=bytes.len() {
+        assert_eq!(crc32c(&[&bytes[..at], &bytes[at..]]), crc32c(&bytewise));
+    }
 }
 
 #[test]
@@ -61,7 +67,7 @@ fn genesis_bytes() {
     let sb = Superblock { catalog_root: 1, uuid, next_page_id: 2, last_txid: 0 };
     assert!(sb.encode().bytes()[..] == golden[..PAGE_SIZE]);
     assert_eq!(Superblock::decode(&page(&golden[..PAGE_SIZE])).unwrap(), sb);
-    let pager = Pager::in_memory(uuid);
+    let pager = Pager::in_memory(uuid).unwrap();
     assert!(pager.read(1).unwrap().bytes()[..] == golden[PAGE_SIZE..]);
 }
 
@@ -104,7 +110,7 @@ fn heap_page_bytes() {
 /// Pages 2, 3 and 4 written by transaction 3, as in the fixtures.
 #[test]
 fn leaf_bytes_from_tree_operations() {
-    let mut p = Pager::in_memory([0; 16]);
+    let mut p = Pager::in_memory([0; 16]).unwrap();
     p.allocate(PageType::Heap, [0; 8]).unwrap();
     let primary = btree::create(&mut p).unwrap();
     let secondary = btree::create(&mut p).unwrap();

@@ -100,3 +100,17 @@ pub enum Statement {
     Rollback,
     Explain(Select),
 }
+
+impl Statement {
+    pub fn is_write(&self) -> bool {
+        use Statement as S;
+        matches!(
+            self,
+            S::CreateTable { .. }
+                | S::CreateIndex { .. }
+                | S::Insert { .. }
+                | S::Update { .. }
+                | S::Delete { .. }
+        )
+    }
+}

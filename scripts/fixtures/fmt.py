@@ -223,10 +223,22 @@ def build():
     torn_tail = wal[:-10]
     midlog = bytearray(wal); midlog[64 + len(f_begin) + 100] ^= 0xFF
     out["format/wal_torn_tail.wal"] = torn_tail
-    out["format/wal_midlog_corrupt.wal"] = bytes(midlog) + frame(1, 4, b"") + frame(3, 4, struct.pack("<II", 0, crc32c(b"")))
+    f_begin4, f_p04 = frame(1, 4, b""), frame(2, 4, struct.pack("<I", 0) + bytes(superblock(1, 5, 4)))
+    f_commit4 = frame(3, 4, struct.pack("<II", 1, crc32c(f_p04[-4:])))
+    # Database at txid 2 onto which wal_one_txn.wal replays. Only page 2 and page 0 differ afterwards.
+    others = [bytes(slotted(T_CATALOG, 1, 2, [rec])[0]), bytes(slotted(T_HEAP, 2, 2, recs)[0]),
+              bytes(leaf(3, 2, [(1, 2, 0, 0), (2, 2, 1, 0), (3, 2, 2, 1)])),
+              bytes(leaf(4, 2, [(2025, 2, 2, 1, 0), (2026, 1, 2, 0, 0), (2026, 3, 2, 2, 1)], secondary=True))]
+    out["format/wal_base_txid2.tinydb"] = bytes(superblock(1, 5, 2)) + b"".join(others)
+    others[1] = out["format/heap_page.bin"]
+    out["format/wal_one_txn_replayed.tinydb"] = bytes(superblock(1, 5, 3)) + b"".join(others)
+    out["format/wal_midlog_corrupt.wal"] = bytes(midlog) + f_begin4 + f_p04 + f_commit4
     out["format/wal_negative_cases.json"] = {"adr": "ADR-05", "cases": [
-        {"file": "wal_torn_tail.wal", "expect": "discard incomplete txn 3; DB state = before txn 3"},
-        {"file": "wal_midlog_corrupt.wal", "expect": {"error": "CORRUPT_WAL"},
+        {"file": "wal_one_txn.wal", "db": "wal_base_txid2.tinydb", "expect": {"db": "wal_one_txn_replayed.tinydb"},
+         "why": "complete txn 3 is replayed"},
+        {"file": "wal_torn_tail.wal", "db": "wal_base_txid2.tinydb", "expect": {"db": "wal_base_txid2.tinydb"},
+         "why": "txn 3 is incomplete and is discarded"},
+        {"file": "wal_midlog_corrupt.wal", "db": "wal_base_txid2.tinydb", "expect": {"error": "CORRUPT_WAL"},
          "why": "txn 3 page image corrupt but a valid COMMIT for txn 4 follows"},
         {"file": "wal_one_txn.wal", "db": "genesis.tinydb", "expect": {"error": "CORRUPT_WAL"},
          "why": "superblock last_applied_txid 0 < WAL base_txid 2: transactions 1-2 are missing (ADR-05 recovery step 3)"}]}
