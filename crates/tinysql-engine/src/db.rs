@@ -4,6 +4,7 @@ use crate::error::{DbError, ErrorCode, Result};
 use crate::query::executor::{self, ColumnMeta};
 use crate::query::plan::{self, Plan};
 use crate::sql::ast::Statement;
+use crate::sql::lexer::tokenize;
 use crate::sql::parser::parse;
 use crate::storage::catalog::Catalog;
 use crate::storage::files::{self, DiskFiles, Files, MemoryFiles};
@@ -41,18 +42,10 @@ pub struct Database {
     commit_degraded: bool,
 }
 
-/// A random version 4 UUID.
-fn new_uuid() -> Result<[u8; 16]> {
-    let mut uuid = files::random::<16>()?;
-    uuid[6] = uuid[6] & 0x0F | 0x40;
-    uuid[8] = uuid[8] & 0x3F | 0x80;
-    Ok(uuid)
-}
-
 impl Database {
     /// Creates a new database file and opens it. Fails if the file or its WAL exists.
     pub fn create(path: &Path, allow_unsupported_fs: bool) -> Result<Self> {
-        files::create(path, &pager::genesis(new_uuid()?))?;
+        files::create(path, &pager::genesis(files::uuid_v4()?))?;
         Self::open(path, allow_unsupported_fs)
     }
 
@@ -63,7 +56,7 @@ impl Database {
 
     /// A database that lives only as long as this value.
     pub fn in_memory() -> Result<Self> {
-        Self::from_files(Box::new(MemoryFiles::new(pager::genesis(new_uuid()?), Vec::new())))
+        Self::from_files(Box::new(MemoryFiles::new(pager::genesis(files::uuid_v4()?), Vec::new())))
     }
 
     pub fn from_files(files: Box<dyn Files>) -> Result<Self> {
@@ -102,14 +95,31 @@ impl Database {
         check::check(&self.pager, &self.catalog)
     }
 
+    /// Runs one statement that commits on its own. For callers without sessions, such as HTTP.
+    pub fn execute_autocommit(&mut self, sql: &[u8]) -> Result<Outcome> {
+        let parsed = parse(sql).and_then(|statement| match statement {
+            Statement::Begin | Statement::Commit | Statement::Rollback => {
+                let message =
+                    "transactions are only available in the CLI; each HTTP statement commits on its own";
+                let span = tokenize(sql)?.first().map(|t| t.span);
+                Err(DbError { span, ..DbError::new(ErrorCode::TxnNotOverHttp, message) })
+            }
+            other => Ok(other),
+        });
+        self.execute_parsed(parsed)
+    }
+
     /// Runs one statement. Any error inside a transaction aborts it until `ROLLBACK`.
     pub fn execute(&mut self, sql: &[u8]) -> Result<Outcome> {
+        self.execute_parsed(parse(sql))
+    }
+
+    fn execute_parsed(&mut self, parsed: Result<Statement>) -> Result<Outcome> {
         self.commit_degraded = false;
         if self.health() == Health::Quarantined {
             let message = "the database is quarantined after a failed commit; close and reopen it";
             return Err(DbError::new(ErrorCode::Quarantined, message));
         }
-        let parsed = parse(sql);
         if self.state == TxnState::Aborted && parsed != Ok(Statement::Rollback) {
             return Err(DbError::new(ErrorCode::TxnAborted, "transaction is aborted; run ROLLBACK"));
         }

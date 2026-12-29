@@ -18,7 +18,7 @@
     "error": {
       "category": "type",
       "code": "TYPE_MISMATCH",
-      "message": "column gpa is REAL; write the literal as 3.0",
+      "message": "column gpa is REAL; write the literal with a decimal point",
       "span": {
         "start": 37,
         "end": 38

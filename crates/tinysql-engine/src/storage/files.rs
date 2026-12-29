@@ -284,6 +284,14 @@ pub fn random<const N: usize>() -> io::Result<[u8; N]> {
     Ok(bytes)
 }
 
+/// A random version 4 UUID.
+pub fn uuid_v4() -> io::Result<[u8; 16]> {
+    let mut uuid = random::<16>()?;
+    uuid[6] = uuid[6] & 0x0F | 0x40;
+    uuid[8] = uuid[8] & 0x3F | 0x80;
+    Ok(uuid)
+}
+
 /// Steps of `create`, in order. Tests fail or stop at each one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CreateStep {

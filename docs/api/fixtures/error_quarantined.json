@@ -18,7 +18,7 @@
     "error": {
       "category": "commit_outcome",
       "code": "QUARANTINED",
-      "message": "an earlier commit had an uncertain outcome; restart the server",
+      "message": "an earlier commit failed; restart the server and check the data",
       "span": null,
       "retry": "after_restart",
       "commit_outcome": "not_applicable"

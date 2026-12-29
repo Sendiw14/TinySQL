@@ -11,6 +11,9 @@ STUDENT_COLS = [{"name": "id", "type": "INTEGER", "nullable": False}, {"name": "
                 {"name": "year", "type": "INTEGER", "nullable": True}]
 
 
+CORS = {"Access-Control-Allow-Origin": "http://127.0.0.1:3100", "Vary": "Origin", "Access-Control-Expose-Headers": "Retry-After"}
+
+
 def q(sql):
     return {"method": "POST", "path": "/v1/query", "headers": {"Host": "127.0.0.1:8787", "Authorization": "Bearer <token>",
             "Content-Type": "application/json"}, "body": {"sql": sql}}
@@ -92,7 +95,7 @@ def build():
         "error_unknown_table.json": case(q("SELECT * FROM missing"), 422, err("unknown_name", "UNKNOWN_TABLE",
             "table does not exist", {"start": 14, "end": 21}, "safe_after_fix")),
         "error_type.json": case(q("SELECT id FROM students WHERE gpa >= 3"), 422, err("type", "TYPE_MISMATCH",
-            "column gpa is REAL; write the literal as 3.0", {"start": 37, "end": 38}, "safe_after_fix")),
+            "column gpa is REAL; write the literal with a decimal point", {"start": 37, "end": 38}, "safe_after_fix")),
         "error_constraint_pk.json": case(q("INSERT INTO students (id, name, active) VALUES (1, 'Dup', TRUE)"), 422,
             err("constraint", "CONSTRAINT_PRIMARY_KEY", "a row with this primary key already exists", None, "never", "not_committed")),
         "error_txn_over_http.json": case(q("BEGIN"), 422, err("transaction", "TXN_NOT_OVER_HTTP",
@@ -101,9 +104,9 @@ def build():
             "result exceeds 10000 rows; add WHERE or LIMIT", None, "safe_after_fix")),
         "error_commit_uncertain.json": case(q("INSERT INTO t (id) VALUES (3)"), 500, err("commit_outcome", "COMMIT_OUTCOME_UNCERTAIN",
             "The write may or may not have been committed. Do not retry. Restart the server and check the data.", None,
-            "after_restart", "uncertain")),
+            "never", "uncertain")),
         "error_quarantined.json": case(q("SELECT * FROM t"), 503, err("commit_outcome", "QUARANTINED",
-            "an earlier commit had an uncertain outcome; restart the server", None, "after_restart")),
+            "an earlier commit failed; restart the server and check the data", None, "after_restart")),
         "error_read_only_degraded.json": case(q("INSERT INTO t (id) VALUES (4)"), 503, err("commit_outcome", "READ_ONLY_DEGRADED",
             "writes are refused until the server restarts and recovers", None, "after_restart", "not_committed")),
         "error_no_space.json": case(q("INSERT INTO t (id) VALUES (5)"), 507, err("resource_limit", "NO_SPACE",
@@ -121,12 +124,21 @@ def build():
             "Access-Control-Request-Headers": "authorization, content-type"}}, 204, None,
             {"Access-Control-Allow-Origin": "http://127.0.0.1:3100", "Access-Control-Allow-Methods": "GET, POST",
              "Access-Control-Allow-Headers": "Authorization, Content-Type", "Access-Control-Max-Age": "600", "Vary": "Origin"}),
+        "preflight_denied.json": case({"method": "OPTIONS", "path": "/v1/query", "headers": {"Host": "127.0.0.1:8787",
+            "Origin": "https://evil.example", "Access-Control-Request-Method": "POST"}}, 403,
+            err("http", "HTTP_FORBIDDEN_ORIGIN", "Origin not allowed")),
+        "health_cross_origin.json": case({"method": "GET", "path": "/v1/health", "headers": {**hdr,
+            "Origin": "http://127.0.0.1:3100"}}, 200, {"api_version": "v1", "request_id": RID, "status": "ok",
+            "engine_version": "0.3.0", "format_version": 1}, CORS),
+        "error_unauthorized_cross_origin.json": case({"method": "GET", "path": "/v1/schema", "headers": {
+            "Host": "127.0.0.1:8787", "Origin": "http://127.0.0.1:3100"}}, 401,
+            err("http", "HTTP_UNAUTHORIZED", "missing or invalid bearer token"), {**CORS, "WWW-Authenticate": "Bearer"}),
         "error_malformed_json.json": case({"method": "POST", "path": "/v1/query", "headers": {"Host": "127.0.0.1:8787",
             "Authorization": "Bearer <token>", "Content-Type": "application/json"}, "raw_body": "{\"sql\": "}, 400,
-            err("http", "HTTP_BAD_REQUEST", "request body is not valid JSON")),
+            err("http", "HTTP_BAD_REQUEST", "the request body is not valid JSON")),
         "error_unknown_field.json": case({"method": "POST", "path": "/v1/query", "headers": {"Host": "127.0.0.1:8787",
             "Authorization": "Bearer <token>", "Content-Type": "application/json"}, "body": {"sql": "SELECT * FROM t", "path": "/etc"}}, 400,
-            err("http", "HTTP_BAD_REQUEST", "unknown field: path")),
+            err("http", "HTTP_BAD_REQUEST", "the request body must be an object with one string field: sql")),
         "error_payload_too_large.json": case({"method": "POST", "path": "/v1/query", "headers": {"Host": "127.0.0.1:8787",
             "Authorization": "Bearer <token>", "Content-Type": "application/json"}, "body_bytes": 1048577}, 413,
             err("http", "HTTP_PAYLOAD_TOO_LARGE", "request body over 1 MiB")),

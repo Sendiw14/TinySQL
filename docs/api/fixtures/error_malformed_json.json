@@ -16,7 +16,7 @@
     "error": {
       "category": "http",
       "code": "HTTP_BAD_REQUEST",
-      "message": "request body is not valid JSON",
+      "message": "the request body is not valid JSON",
       "span": null,
       "retry": "never",
       "commit_outcome": "not_applicable"

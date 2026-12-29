@@ -3,7 +3,7 @@ info:
   title: TINYSQL local API
   version: api-v1-alpha-1
   description: |
-    PROPOSED (ADR-07, ADR-08). Loopback only (127.0.0.1). Every route needs the startup bearer token.
+    APPROVED (ADR-07, ADR-08). Loopback only (127.0.0.1). Every route needs the startup bearer token.
     Host must be 127.0.0.1:<port> or localhost:<port>. Origin, when present, must be an allowed Studio origin.
     SQL INTEGER values and all 64-bit counts are decimal strings. Golden examples: docs/api/fixtures/.
 servers:
@@ -12,6 +12,12 @@ security:
   - bearer: []
 paths:
   /v1/health:
+    options: &preflight
+      security: []
+      description: CORS preflight from an allowed Studio origin. No engine call, no token.
+      responses:
+        "204": { description: Allowed }
+        "403": { $ref: "#/components/responses/Error" }
     get:
       operationId: health
       responses:
@@ -19,21 +25,18 @@ paths:
         "401": { $ref: "#/components/responses/Error" }
         "403": { $ref: "#/components/responses/Error" }
   /v1/schema:
+    options: *preflight
     get:
       operationId: schema
       responses:
         "200": { description: Tables and indexes, content: { application/json: { schema: { $ref: "#/components/schemas/Schema" } } } }
         "401": { $ref: "#/components/responses/Error" }
         "403": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/Error" }
+        "500": { $ref: "#/components/responses/Error" }
         "503": { $ref: "#/components/responses/Error" }
   /v1/query:
-    options:
-      operationId: preflight
-      security: []
-      description: CORS preflight from an allowed Studio origin. No engine call, no token.
-      responses:
-        "204": { description: Allowed }
-        "403": { $ref: "#/components/responses/Error" }
+    options: *preflight
     post:
       operationId: query
       requestBody:

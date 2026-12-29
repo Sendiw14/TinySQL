@@ -71,6 +71,30 @@ impl Table {
         self.columns.iter().position(|c| c.name == name)
     }
 
+    /// The statements that recreate this table and its index.
+    pub fn to_sql(&self) -> String {
+        let columns: Vec<String> = self
+            .columns
+            .iter()
+            .map(|c| {
+                let rule = if c.primary_key {
+                    " PRIMARY KEY"
+                } else if c.not_null {
+                    " NOT NULL"
+                } else {
+                    ""
+                };
+                format!("{} {}{rule}", c.name, c.data_type.name())
+            })
+            .collect();
+        let mut sql = format!("CREATE TABLE {} ({});", self.name, columns.join(", "));
+        if let Some(index) = &self.index {
+            let column = self.columns.get(index.column).map_or("?", |c| &c.name);
+            sql.push_str(&format!("\nCREATE INDEX {} ON {} ({column});", index.name, self.name));
+        }
+        sql
+    }
+
     pub fn encode(&self) -> Result<Vec<u8>> {
         let mut out = self.id.to_le_bytes().to_vec();
         put_name(&mut out, &self.name);
